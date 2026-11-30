@@ -148,7 +148,7 @@ export const Methods = {
 export const DaemonEvents = {
   /** `{ type, id, command, excludeFromContext }` */
   bashStart: "pi_desktop_bash_start",
-  /** `{ type, id, exitCode, cancelled, truncated, fullOutputPath?, error? }` */
+  /** `{ type, id, exitCode, cancelled, truncated, fullOutputPath?, fullOutputError?, error? }` */
   bashEnd: "pi_desktop_bash_end",
 } as const;
 

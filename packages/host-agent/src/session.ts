@@ -106,6 +106,7 @@ export class AgentSession {
     }
     const data = state.data as Record<string, unknown> | undefined;
     if (state.success === true) this.activity.setName(data?.sessionName);
+    this.watchStartupDiagnostics();
     if (state.success === true && typeof data?.sessionFile === "string") {
       this.sessionFile = data.sessionFile;
     } else if (state.success !== true) {
@@ -167,6 +168,8 @@ export class AgentSession {
           cancelled: data.cancelled === true,
           truncated: data.truncated === true,
           ...(typeof data.fullOutputPath === "string" ? { fullOutputPath: data.fullOutputPath } : {}),
+          // Pi 1.6.1~: 잘린 출력을 임시 파일에 저장하지 못한 이유 (임시 폴더가 가득 참 등)
+          ...(typeof data.fullOutputError === "string" ? { fullOutputError: data.fullOutputError } : {}),
         });
       } else {
         end({ error: String(response.error ?? "bash 실패") });
@@ -179,6 +182,34 @@ export class AgentSession {
   }
 
   /** 저널에 남기고 붙어 있는 앱들에 알린다. */
+  /**
+   * Pi 1.7.0부터 RPC 모드도 시작 진단(잘못된 models.json 등)을 stderr에 "Warning: …"·"Error: …"로 쓴다.
+   * 화면에 보이게 저널에 남긴다 (그 전에는 "모델을 찾지 못함"으로만 드러났다).
+   * stderr는 stdout과 다른 통로라 get_state 응답보다 늦게 올 수 있다: 시작 뒤 잠깐 동안, 쓰기가 멎으면 읽는다
+   */
+  private watchStartupDiagnostics(): void {
+    let recorded = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const check = () => {
+      const found = startupDiagnostics(this.process.stderr);
+      for (const message of found.slice(recorded)) this.record({ type: "pi_diagnostic", ...message });
+      recorded = Math.max(recorded, found.length);
+    };
+    const later = () => {
+      clearTimeout(timer);
+      timer = setTimeout(check, 300);
+      timer.unref?.();
+    };
+    const off = this.process.onStderr(later);
+    later();
+    const stop = setTimeout(() => {
+      off();
+      clearTimeout(timer);
+      check();
+    }, 15_000);
+    stop.unref?.();
+  }
+
   private record(event: unknown): void {
     const entry = this.journal.append(event);
     for (const listener of this.entryListeners) listener(entry);
@@ -277,4 +308,27 @@ export class AgentSession {
 
 function isTreeCommand(command: Record<string, unknown>): boolean {
   return command.type === "prompt" && typeof command.message === "string" && command.message.startsWith(`/${TREE_COMMAND} `);
+}
+
+/**
+ * stderr에서 Pi의 시작 진단을 고른다. "Warning: …"·"Error: …"로 시작하고, 다음 진단이나 끝까지의 줄이 이어진다
+ * (예: "Warning: models.json error: Invalid models.json schema:" 뒤에 어긋난 항목과 파일 경로). 색 코드는 뗀다
+ */
+export function startupDiagnostics(stderr: string): Array<{ level: "warning" | "error"; message: string }> {
+  const out: Array<{ level: "warning" | "error"; message: string }> = [];
+  let current: { level: "warning" | "error"; lines: string[] } | undefined;
+  const flush = () => {
+    if (current) out.push({ level: current.level, message: current.lines.join("\n").trim().slice(0, 2000) });
+    current = undefined;
+  };
+  // eslint-disable-next-line no-control-regex
+  for (const line of stderr.replace(/\x1b\[[0-9;]*m/g, "").split(/\r?\n/)) {
+    const m = /^(Warning|Error): (.*)$/.exec(line);
+    if (m) {
+      flush();
+      current = { level: m[1] === "Error" ? "error" : "warning", lines: [m[2]!] };
+    } else if (current) current.lines.push(line);
+  }
+  flush();
+  return out.slice(0, 10);
 }

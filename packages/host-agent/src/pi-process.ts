@@ -40,8 +40,14 @@ export class PiProcess {
   >();
   private readonly recordListeners = new Set<(record: unknown) => void>();
   private readonly exitListeners = new Set<(exit: PiExit) => void>();
+  private readonly stderrListeners = new Set<() => void>();
 
   constructor(private readonly options: PiProcessOptions) {}
+
+  /** 지금까지 받은 stderr 끝부분 (시작할 때의 경고를 읽는다) */
+  get stderr(): string {
+    return this.stderrTail;
+  }
 
   start(): void {
     if (this.child) throw new Error("이미 시작한 Pi 프로세스입니다");
@@ -58,6 +64,7 @@ export class PiProcess {
     child.stdout.on("end", () => reader.end());
     child.stderr.on("data", (chunk: Buffer) => {
       this.stderrTail = (this.stderrTail + chunk.toString("utf8")).slice(-daemonTunables().num("daemon.stderrTailKb") * 1024);
+      for (const listener of this.stderrListeners) listener();
     });
     // 프로세스가 먼저 죽으면 stdin 쓰기에서 EPIPE가 날 수 있다. 종료 처리는 exit 이벤트가 맡는다.
     child.stdin.on("error", () => {});
@@ -105,6 +112,12 @@ export class PiProcess {
   onRecord(listener: (record: unknown) => void): () => void {
     this.recordListeners.add(listener);
     return () => this.recordListeners.delete(listener);
+  }
+
+  /** stderr에 무엇이 쓰였다 (내용은 stderr로 읽는다) */
+  onStderr(listener: () => void): () => void {
+    this.stderrListeners.add(listener);
+    return () => this.stderrListeners.delete(listener);
   }
 
   onExit(listener: (exit: PiExit) => void): () => void {

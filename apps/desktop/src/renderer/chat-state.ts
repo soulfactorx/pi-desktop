@@ -248,6 +248,7 @@ export function applyEvent(state: ChatState, seq: number, raw: unknown): ChatSta
           event.cancelled === true ? "[중단됨]" : "",
           typeof event.error === "string" ? `[오류] ${event.error}` : "",
           event.truncated === true && typeof event.fullOutputPath === "string" ? `[전체 출력] ${event.fullOutputPath}` : "",
+          event.truncated === true && typeof event.fullOutputError === "string" ? `[전체 출력을 저장하지 못함] ${event.fullOutputError}` : "",
         ].filter(Boolean);
         if (notes.length > 0) updated.output = [item.output.replace(/\n$/, ""), ...notes].filter(Boolean).join("\n");
         return updated;
@@ -302,6 +303,13 @@ export function applyEvent(state: ChatState, seq: number, raw: unknown): ChatSta
       const where = String(event.extensionPath ?? "").split(/[\\/]/).filter(Boolean).slice(-2).join("/") || "확장";
       const on = event.event ? ` (${String(event.event)})` : "";
       return withNotice(next, `x${seq}`, "error", `확장 오류: ${where}${on}`, String(event.error ?? ""));
+    }
+
+    // Pi를 띄울 때의 진단 (잘못된 models.json 등. Pi 1.7.0~, host-agent가 stderr에서 읽어 남긴다)
+    case "pi_diagnostic": {
+      const [head = "", ...rest] = String(event.message ?? "").split("\n");
+      const detail = rest.join("\n").trim();
+      return withNotice(next, `d${seq}`, event.level === "error" ? "error" : "info", `Pi ${event.level === "error" ? "오류" : "경고"}: ${head}`, detail || undefined);
     }
 
     default:
