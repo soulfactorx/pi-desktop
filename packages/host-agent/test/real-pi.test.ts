@@ -1,3 +1,6 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DaemonEvents, Methods, type SessionOpenResult, type SessionSummary } from "@pi-desktop/host-protocol";
 import { isolatedEnv, joinedText, TestClient } from "./helpers/agent-client";
@@ -31,7 +34,7 @@ describe("실제 Pi 계약 테스트", () => {
       piArgs: MOCK_MODEL_ARGS,
       env: piEnv,
     });
-    expect(session.piVersion).toBe("1.6.0");
+    expect(session.piVersion).toBe("1.7.0");
     expect(session.sessionFile).toMatch(/\.jsonl$/);
 
     await client.request(Methods.sessionAttach, { sessionId: session.sessionId, lastSeq: 0 });
@@ -60,6 +63,20 @@ describe("실제 Pi 계약 테스트", () => {
     for (const expected of ["agent_start", "message_start", "message_update", "message_end", "agent_end"]) {
       expect(types).toContain(expected);
     }
+  });
+
+  it("Pi가 시작할 때 쓴 진단(잘못된 models.json)을 pi_diagnostic으로 저널에 남긴다 (Pi 1.7.0~)", async () => {
+    const agentDir = await mkdtemp(join(tmpdir(), "pi-diag-"));
+    await writeFile(join(agentDir, "models.json"), JSON.stringify({ providers: { x: { baseUrl: "http://127.0.0.1:1", api: "openai-completions", apiKey: "k", models: [{ id: "m", contextWindow: "32000" }] } } }));
+    const { session } = await client.request<SessionOpenResult>(Methods.sessionOpen, {
+      cwd: projectDir,
+      env: { PI_CODING_AGENT_DIR: agentDir, PI_CODING_AGENT_SESSION_DIR: join(agentDir, "sessions") },
+    });
+    await client.request(Methods.sessionAttach, { sessionId: session.sessionId, lastSeq: 0 });
+    const diagnostic = (await client.waitForEvent((e) => e.type === "pi_diagnostic")).event as { level?: string; message?: string };
+    expect(diagnostic.level).toBe("warning");
+    expect(diagnostic.message).toMatch(/contextWindow: must be number/);
+    await rm(agentDir, { recursive: true, force: true });
   });
 
   it("툴 호출(read) 이벤트와 결과를 받는다", async () => {
