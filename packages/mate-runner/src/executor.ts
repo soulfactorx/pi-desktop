@@ -4,6 +4,7 @@ import { ASK_TOOL, MATE_ENV, PROPOSE_TOOL, profileTools, type MateProfile } from
 import { isolationArgs, isolationEnv, mcpToolPattern } from "@pi-desktop/pi-isolation";
 import type { Duty } from "./types";
 import { mateTunables } from "./tunables";
+import { systemCaArgs } from "../../host-agent/src/system-ca";
 
 /**
  * 임무 한 번을 `pi --mode json`으로 실행한다 (설계 DESIGN-MATE.md §2.1, §4).
@@ -220,7 +221,8 @@ export function runPi(launch: PiLaunch, input: RunInput, signal?: AbortSignal): 
     let buffer = "";
     let timedOut = false;
     let overBudget = false;
-    const child = spawn(launch.nodePath ?? process.execPath, [launch.cliPath, ...piArgs(input)], {
+    // 사내망의 회사 인증서도 믿게 한다 (host-agent/system-ca.ts)
+    const child = spawn(launch.nodePath ?? process.execPath, [...systemCaArgs(launch.nodePath), launch.cliPath, ...piArgs(input)], {
       cwd: input.workspace?.cwd ?? input.duty.cwd,
       env: { ...withoutSecrets(process.env), ...launch.env, ...piEnv(input, input.duty.profile) },
       stdio: ["ignore", "pipe", "pipe"],

@@ -1,6 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createJsonlReader, encodeJsonl, type PiResponse } from "@pi-desktop/host-protocol";
 import { daemonTunables } from "./tunables";
+import { systemCaArgs } from "./system-ca";
 
 export interface PiProcessOptions {
   /** Pi를 실행할 node 실행 파일 */
@@ -51,7 +52,9 @@ export class PiProcess {
 
   start(): void {
     if (this.child) throw new Error("이미 시작한 Pi 프로세스입니다");
-    const child = spawn(this.options.nodePath, [this.options.cliPath, "--mode", "rpc", ...(this.options.args ?? [])], {
+    // 사내망의 회사 인증서도 믿게 한다 (system-ca.ts). node 실행 인자라 Pi가 띄우는 명령에는 번지지 않는다
+    const caArgs = systemCaArgs(this.options.nodePath, this.options.env ?? process.env);
+    const child = spawn(this.options.nodePath, [...caArgs, this.options.cliPath, "--mode", "rpc", ...(this.options.args ?? [])], {
       cwd: this.options.cwd,
       env: this.options.env ?? process.env,
       stdio: ["pipe", "pipe", "pipe"],

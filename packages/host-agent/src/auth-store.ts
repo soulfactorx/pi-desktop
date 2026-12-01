@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import type { AuthCheckResult, PiLocation, ProviderInfo } from "@pi-desktop/host-protocol";
+import { systemCaArgs } from "./system-ca";
 
 const execFileAsync = promisify(execFile);
 
@@ -147,7 +148,7 @@ export async function removeCredential(agentDir: string, provider: string): Prom
  * --credentials는 붙이지 않는다 (키를 출력하게 하지 않는다).
  */
 export async function checkAuth(pi: PiLocation, provider: string, env: NodeJS.ProcessEnv): Promise<AuthCheckResult> {
-  const args = [pi.cliPath, "auth", "check", "--provider", provider, "--json"];
+  const args = [...systemCaArgs(pi.nodePath, env), pi.cliPath, "auth", "check", "--provider", provider, "--json"];
   const run = async () => {
     try {
       const { stdout } = await execFileAsync(pi.nodePath ?? process.execPath, args, {

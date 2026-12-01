@@ -118,31 +118,6 @@ export function PiManager({
               </option>
             ))}
           </select>
-          <div className="segmented" role="tablist">
-            <button type="button" className={tab === "status" ? "on" : ""} onClick={() => setTab("status")}>
-              상태
-            </button>
-            <button type="button" className={tab === "providers" ? "on" : ""} onClick={() => setTab("providers")}>
-              프로바이더
-            </button>
-            <button type="button" className={tab === "models" ? "on" : ""} onClick={() => setTab("models")}>
-              모델
-            </button>
-            <button type="button" className={tab === "settings" ? "on" : ""} onClick={() => setTab("settings")}>
-              설정
-            </button>
-            <button type="button" className={tab === "compare" ? "on" : ""} onClick={() => setTab("compare")}>
-              비교
-            </button>
-            <button type="button" className={tab === "tunables" ? "on" : ""} onClick={() => setTab("tunables")} title="앱과 데몬의 동작 수치를 보고 고칩니다">
-              수치
-            </button>
-            {!isWebClient() && (
-              <button type="button" className={tab === "workspaces" ? "on" : ""} onClick={() => setTab("workspaces")} title="Agent·Mate 작업 공간을 켜고 끕니다">
-                작업 공간
-              </button>
-            )}
-          </div>
           <div className="spacer" />
           <button
             type="button"
@@ -160,6 +135,34 @@ export function PiManager({
           <button type="button" onClick={onClose} aria-label="닫기">
             닫기
           </button>
+          {/* 탭은 아랫줄에 둔다: 창이 좁거나 글꼴이 커도 닫기·다시 확인이 오른쪽 위에 그대로 있게 */}
+          <div className="pi-manager-tabs">
+            <div className="segmented" role="tablist">
+              <button type="button" className={tab === "status" ? "on" : ""} onClick={() => setTab("status")}>
+                상태
+              </button>
+              <button type="button" className={tab === "providers" ? "on" : ""} onClick={() => setTab("providers")}>
+                프로바이더
+              </button>
+              <button type="button" className={tab === "models" ? "on" : ""} onClick={() => setTab("models")}>
+                모델
+              </button>
+              <button type="button" className={tab === "settings" ? "on" : ""} onClick={() => setTab("settings")}>
+                설정
+              </button>
+              <button type="button" className={tab === "compare" ? "on" : ""} onClick={() => setTab("compare")}>
+                비교
+              </button>
+              <button type="button" className={tab === "tunables" ? "on" : ""} onClick={() => setTab("tunables")} title="앱과 데몬의 동작 수치를 보고 고칩니다">
+                수치
+              </button>
+              {!isWebClient() && (
+                <button type="button" className={tab === "workspaces" ? "on" : ""} onClick={() => setTab("workspaces")} title="Agent·Mate 작업 공간을 켜고 끕니다">
+                  작업 공간
+                </button>
+              )}
+            </div>
+          </div>
         </header>
         {tab === "providers" && (
           <ProvidersPanel

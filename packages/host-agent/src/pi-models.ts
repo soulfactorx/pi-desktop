@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { homedir } from "node:os";
 import type { PiLocation, PiModelRef, PiModelsResult } from "@pi-desktop/host-protocol";
+import { systemCaArgs } from "./system-ca";
 import { daemonTunables } from "./tunables";
 
 /**
@@ -36,7 +37,7 @@ export function parseListModels(output: string): PiModelRef[] {
 /** Pi를 `--list-models`로 실행해 쓸 수 있는 모델을 읽는다. 실패하면 오류를 담아 돌려준다 */
 export function listPiModels(pi: PiLocation, env: NodeJS.ProcessEnv = process.env): Promise<PiModelsResult> {
   return new Promise((resolve) => {
-    const child = spawn(pi.nodePath ?? process.execPath, [pi.cliPath, "--list-models"], {
+    const child = spawn(pi.nodePath ?? process.execPath, [...systemCaArgs(pi.nodePath, env), pi.cliPath, "--list-models"], {
       cwd: homedir(),
       env: { ...env, ...pi.env },
       stdio: ["ignore", "pipe", "pipe"],

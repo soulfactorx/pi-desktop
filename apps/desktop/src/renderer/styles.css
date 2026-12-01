@@ -2258,6 +2258,16 @@ button .spinner {
   min-width: 120px;
 }
 
+/* 탭 줄: 머리줄 아래 한 줄을 다 쓰고, 좁으면 탭 단위로 줄을 바꾼다 */
+.pi-manager-head .pi-manager-tabs {
+  flex-basis: 100%;
+  flex-shrink: 1;
+  display: flex;
+}
+.pi-manager-head .pi-manager-tabs .segmented {
+  flex-wrap: wrap;
+}
+
 .pi-manager-head h2 {
   margin: 0;
   font-size: 17px;
