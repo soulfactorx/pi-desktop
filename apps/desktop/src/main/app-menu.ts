@@ -56,6 +56,8 @@ export function appMenuTemplate(platform: NodeJS.Platform, actions: MenuActions)
         item("new-folder", "새 폴더…"),
         { type: "separator" },
         item("export", "HTML로 내보내기"),
+        item("session-export", "세션 내보내기 (다른 PC에서 이어 하기)…"),
+        item("session-import", "세션 가져오기…"),
         item("tui", "터미널 pi(TUI)에서 열기…"),
         { type: "separator" },
         item("tab-close", "탭 닫기", `${mod}+W`),

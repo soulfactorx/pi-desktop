@@ -35,6 +35,7 @@ import { piSessionIdOf, tuiCommand } from "./tui-command";
 import { useSession } from "./use-session";
 import { ExtensionDialog, StatusLine, Toasts, Widgets } from "./ExtensionUi";
 import { FolderBrowser } from "./FolderBrowser";
+import { SessionExportDialog, SessionImportDialog } from "./SessionMoveDialog";
 import { OPEN_SESSION_COMMAND } from "./web-menu";
 import { NewFolderDialog } from "./NewFolderDialog";
 import logoUrl from "../../build/icon.svg?url";
@@ -162,6 +163,9 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
   const [piManagerTab, setPiManagerTab] = useState<"status" | "providers" | "settings">("status");
   const [folderBrowserOpen, setFolderBrowserOpen] = useState(false);
   const [newFolderOpen, setNewFolderOpen] = useState(false);
+  // 세션 옮기기 (SessionMoveDialog.tsx): 내보낼 세션 파일, 가져오기 창
+  const [exportFile, setExportFile] = useState<string>();
+  const [importOpen, setImportOpen] = useState(false);
   /** 새 폴더 대화상자가 상위 폴더를 고르려고 연 탐색 창의 응답 */
   const browseForParent = useRef<((path: string | undefined) => void) | undefined>(undefined);
   const [agentReplaceAsk, setAgentReplaceAsk] = useState(false);
@@ -677,6 +681,24 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
         run: () => setTreeOpen((v) => !v),
       },
       { id: "export", group: "세션", title: "HTML로 내보내기", keywords: "export html", disabled: !ready, run: () => void guard(exportHtml) },
+      {
+        id: "session-export",
+        group: "세션",
+        title: "세션 내보내기 (다른 PC에서 이어 하기)…",
+        hint: desktopShell ? "" : "데스크톱 앱에서",
+        keywords: "export move transfer pisession 옮기기 내보내기 이어",
+        disabled: !desktopShell || !session?.sessionFile,
+        run: () => setExportFile(session?.sessionFile),
+      },
+      {
+        id: "session-import",
+        group: "세션",
+        title: "세션 가져오기 (.pisession)…",
+        hint: desktopShell ? "" : "데스크톱 앱에서",
+        keywords: "import move transfer pisession 옮기기 가져오기 이어",
+        disabled: !desktopShell || !connected,
+        run: () => setImportOpen(true),
+      },
       {
         id: "session-restart",
         group: "세션",
@@ -1682,6 +1704,32 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
             setSshHostsOpen(false);
             if (changed) reloadHosts();
           }}
+        />
+      )}
+      {active && exportFile && <SessionExportDialog hostId={hostId} sessionFile={exportFile} onClose={() => setExportFile(undefined)} />}
+      {active && importOpen && (
+        <SessionImportDialog
+          hostId={hostId}
+          onBrowse={async () => {
+            if (osPicker) return window.piDesktop.pickDirectory();
+            return new Promise<string | undefined>((resolve) => {
+              browseForParent.current = resolve;
+              setFolderBrowserOpen(true);
+            });
+          }}
+          onImported={(result, name) => {
+            setImportOpen(false);
+            setCwd(result.cwd);
+            setHistoryRefresh((n) => n + 1);
+            const now = Date.now();
+            void guard(() =>
+              openStored(
+                { path: result.sessionFile, id: "", cwd: result.cwd, created: now, modified: now, messageCount: 0, firstMessage: "", ...(name ? { name } : {}) },
+                "open",
+              ),
+            );
+          }}
+          onClose={() => setImportOpen(false)}
         />
       )}
       {active && newFolderOpen && (

@@ -4756,3 +4756,35 @@ img.zoomable {
 .report-dialog .modal-actions {
   flex-wrap: wrap;
 }
+
+/* ── 세션 옮기기 (SessionMoveDialog.tsx) ─────────────────── */
+.move-head {
+  margin: 0 0 8px;
+  line-height: 1.6;
+  word-break: break-all;
+}
+
+.move-list {
+  margin: 4px 0;
+  padding-left: 18px;
+  font-size: 12px;
+  max-height: 160px;
+  overflow: auto;
+  word-break: break-all;
+}
+
+.move-error {
+  color: var(--bad);
+  white-space: pre-wrap;
+}
+
+.move-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.move-row .modal-input {
+  flex: 1;
+  margin: 4px 0;
+}

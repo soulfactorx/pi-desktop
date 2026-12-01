@@ -45,6 +45,8 @@ import {
   type SessionOpenResult,
   type SessionSummary,
   type StoredDeleteResult,
+  type SessionExportOptions,
+  type SessionExportPlan,
   type TrashEmptyResult,
   type TrashItem,
   type TrashRestoreResult,
@@ -82,6 +84,7 @@ import type { TunableItem } from "@pi-desktop/agent-kit/tunables-core";
 import { compareLocal, compareUpstream, projectCwdOf } from "./import-status";
 import { hostPathForExplorer } from "./host-path";
 import type { ReplayCollector } from "./replay-collector";
+import { exportToFile, importOpened, inspectBundle, openBundle, type SessionMoveDeps } from "./session-move";
 
 
 /**
@@ -116,6 +119,8 @@ export interface HandlerDeps {
   revealPath: (path: string) => boolean;
   /** 이 앱의 수치 저장소 (app-tunables.ts, DESIGN-APPS.md §7) */
   appTunables: TunableStore;
+  /** 세션 옮기기의 저장·열기 대화상자 (session-move.ts). 웹은 없다 */
+  sessionMove?: SessionMoveDeps;
 }
 
 const replayKey = (hostId: string, sessionId: string) => `${hostId}::${sessionId}`;
@@ -221,6 +226,21 @@ export function registerHandlers(router: Router, deps: HandlerDeps): void {
   handle(IpcChannels.emptyTrash, async (_event, hostId: string, ids?: string[]) =>
     (await conn(hostId).request<TrashEmptyResult>(Methods.trashEmpty, ids ? { ids } : {})).removed,
   );
+  // 세션 옮기기 (session-move.ts): 묶음은 그 호스트의 데몬이 만들고 푼다
+  handle(IpcChannels.sessionExportPlan, (_event, hostId: string, sessionFile: string) =>
+    conn(hostId).request<SessionExportPlan>(Methods.sessionExportPlan, { path: sessionFile }, 5 * 60_000),
+  );
+  handle(IpcChannels.exportSession, (_event, hostId: string, options: SessionExportOptions, suggestedName: string) =>
+    exportToFile(conn(hostId), deps.sessionMove ?? {}, options, String(suggestedName || "session.pisession")),
+  );
+  handle(IpcChannels.openSessionBundle, (_event, hostId: string) => openBundle(conn(hostId), deps.sessionMove ?? {}));
+  handle(IpcChannels.inspectSessionBundle, (_event, hostId: string, id: string, password?: string) => inspectBundle(conn(hostId), id, password));
+  handle(IpcChannels.importSessionBundle, (_event, hostId: string, id: string, targetDir: string, password?: string) =>
+    importOpened(conn(hostId), id, targetDir, password),
+  );
+  handle(IpcChannels.discardSessionBundle, async (_event, hostId: string, id: string) => {
+    await conn(hostId).request(Methods.transferDiscard, { id });
+  });
   handle(IpcChannels.setArchived, async (_event, hostId: string, path: string, archived: boolean) => {
     await conn(hostId).request(Methods.archiveSet, { path, archived: archived === true });
   });

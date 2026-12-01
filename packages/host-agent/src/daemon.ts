@@ -44,6 +44,11 @@ import {
   type PiStatus,
   type PiVersions,
   type DataBackupResult,
+  type SessionExportOptions,
+  type SessionExportPlan,
+  type SessionExportResult,
+  type SessionImportInspectResult,
+  type SessionImportResult,
   type DataDeleteParams,
   type AuthCheckResult,
   type AuthProviderParams,
@@ -102,6 +107,7 @@ import { agentHome, runDir, socketPath } from "./paths";
 import { locatePi } from "./pi-locator";
 import { latestPiVersion, piStatus, piVersions } from "./pi-status";
 import { backupAgentDir, deleteAgentDir } from "./agent-data";
+import { buildExport, BundlePasswordError, decodeBundle, exportPlan, importBundle, isEncryptedBundle, summarize, TransferStore } from "./session-transfer";
 import { agentDirOf, checkAuth, isProviderId, listProviders, removeCredential, setApiKey } from "./auth-store";
 import {
   exportModel,
@@ -189,6 +195,8 @@ export class AgentDaemon {
   private playground: Playground | undefined;
   /** 입력창 @ 파일 피커용 파일 목록 캐시 */
   private readonly fileIndex = new FileIndex();
+  /** 세션 옮기기에서 앱과 조각으로 주고받는 묶음 */
+  private readonly transfers = new TransferStore();
   /** 한 호스트에서 업데이트는 한 번에 하나만 */
   private updating = false;
   private readonly env: NodeJS.ProcessEnv;
@@ -710,6 +718,90 @@ export class AgentDaemon {
       if (!p?.path || typeof p.archived !== "boolean") throw new JsonRpcError(ErrorCodes.InvalidParams, "path와 archived가 필요합니다");
       await setArchived(agentHome(this.env), p.path, p.archived);
       return null;
+    });
+
+    // 세션 옮기기 (session-transfer.ts): 계획 → 묶음 만들기 → 조각으로 받기 / 조각으로 보내기 → 요약 → 풀기
+    peer.handle(Methods.sessionExportPlan, async (params): Promise<SessionExportPlan> => {
+      const { path } = requirePath(params);
+      return exportPlan(path).catch(invalidParams);
+    });
+    peer.handle(Methods.sessionExport, async (params): Promise<SessionExportResult> => {
+      const p = params as Partial<SessionExportOptions> | undefined;
+      if (!p?.sessionFile || !["all", "text", "none"].includes(p.content ?? "")) throw new JsonRpcError(ErrorCodes.InvalidParams, "sessionFile과 content가 필요합니다");
+      const built = await buildExport(p as SessionExportOptions).catch(invalidParams);
+      this.log(`세션 내보내기 ${p.sessionFile} (${built.data.length}바이트)`);
+      return { id: this.transfers.put(built.data, built.name), size: built.data.length, name: built.name, summary: built.summary };
+    });
+    peer.handle(Methods.transferRead, async (params) => {
+      const p = params as { id?: string; offset?: number; length?: number } | undefined;
+      if (!p?.id || typeof p.offset !== "number") throw new JsonRpcError(ErrorCodes.InvalidParams, "id와 offset이 필요합니다");
+      try {
+        return this.transfers.read(p.id, p.offset, p.length ?? 1024 * 1024);
+      } catch (e) {
+        return invalidParams(e);
+      }
+    });
+    peer.handle(Methods.transferBegin, async (params) => {
+      try {
+        return { id: this.transfers.begin(Number((params as { size?: unknown } | undefined)?.size)) };
+      } catch (e) {
+        return invalidParams(e);
+      }
+    });
+    peer.handle(Methods.transferWrite, async (params) => {
+      const p = params as { id?: string; offset?: number; data?: string } | undefined;
+      if (!p?.id || typeof p.offset !== "number" || typeof p.data !== "string") throw new JsonRpcError(ErrorCodes.InvalidParams, "id·offset·data가 필요합니다");
+      try {
+        this.transfers.write(p.id, p.offset, p.data);
+      } catch (e) {
+        return invalidParams(e);
+      }
+      return null;
+    });
+    peer.handle(Methods.transferDiscard, async (params) => {
+      const id = (params as { id?: string } | undefined)?.id;
+      if (id) this.transfers.discard(id);
+      return null;
+    });
+    peer.handle(Methods.sessionImportInspect, async (params): Promise<SessionImportInspectResult> => {
+      const p = params as { id?: string; password?: string } | undefined;
+      if (!p?.id) throw new JsonRpcError(ErrorCodes.InvalidParams, "id가 필요합니다");
+      const item = (() => {
+        try {
+          return this.transfers.get(p.id);
+        } catch (e) {
+          return invalidParams(e);
+        }
+      })();
+      try {
+        const { manifest } = decodeBundle(item.data, p.password);
+        const summary = summarize(manifest, isEncryptedBundle(item.data));
+        const home = homedir();
+        return { summary, home, suggestedDir: join(home, summary.folderName) };
+      } catch (e) {
+        if (e instanceof BundlePasswordError) return { needsPassword: true, ...(p.password ? { error: e.message } : {}) };
+        return invalidParams(e);
+      }
+    });
+    peer.handle(Methods.sessionImport, async (params): Promise<SessionImportResult> => {
+      const p = params as { id?: string; password?: string; targetDir?: string } | undefined;
+      if (!p?.id || !p.targetDir) throw new JsonRpcError(ErrorCodes.InvalidParams, "id와 targetDir이 필요합니다");
+      const item = (() => {
+        try {
+          return this.transfers.get(p.id);
+        } catch (e) {
+          return invalidParams(e);
+        }
+      })();
+      const result = await importBundle(item.data, {
+        ...(p.password ? { password: p.password } : {}),
+        targetDir: p.targetDir,
+        agentDir: agentDirOf(this.env),
+        ...(this.env.PI_CODING_AGENT_SESSION_DIR ? { sessionDir: this.env.PI_CODING_AGENT_SESSION_DIR } : {}),
+      }).catch(invalidParams);
+      this.transfers.discard(p.id);
+      this.log(`세션 가져오기 → ${result.sessionFile} (${result.cwd})`);
+      return result;
     });
 
     peer.handle(Methods.storedRead, async (params): Promise<StoredReadResult> => {
