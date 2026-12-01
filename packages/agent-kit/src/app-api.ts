@@ -34,6 +34,10 @@ import { agentTunables } from "./tunables";
 import { toolTextStore } from "./tool-texts-store";
 import { approvePairing, checkPairings, forgetPeer, networkState, pairWith, previewPeer, rejectPairing, saveCard, setNetworkSettings, setPeerPolicy } from "./network";
 import { systemCaArgs } from "../../host-agent/src/system-ca";
+import { utf8ShellEnv } from "../../host-agent/src/shell-utf8";
+
+/** Windows: Pi가 실행하는 명령의 한글 출력이 깨지지 않게 한다 (host-agent/shell-utf8.ts) */
+const withUtf8Shell = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => ({ ...env, ...utf8ShellEnv(env) });
 
 /**
  * 에이전트 앱 화면이 쓰는 agent-kit 데이터 함수 (설계 DESIGN-APPS.md §4 Agent ③, §6 D4).
@@ -75,7 +79,7 @@ export function appApi(ctx: AppApiContext): AppApi {
       command: found.nodePath ?? process.execPath,
       // 사내망의 회사 인증서도 믿게 한다 (host-agent/system-ca.ts)
       args: [...systemCaArgs(found.nodePath), found.cliPath, ...(overrides.piArgs ?? [])],
-      env: { ...process.env, ...found.env, ...overrides.env } as NodeJS.ProcessEnv,
+      env: withUtf8Shell({ ...process.env, ...found.env, ...overrides.env } as NodeJS.ProcessEnv),
     };
   };
   const resources = resourceHome({ home: ctx.home, skillsTrash: join(ctx.dataDir, "skills-trash"), pi: (overrides?: PiOverrides) => pi(overrides) });
