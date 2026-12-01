@@ -102,6 +102,15 @@ export const LOGGED: Record<string, Describer> = {
   "pi:delete-my-package": { describe: ([hostId, folder]) => ({ hostId: str(hostId), summary: `내 패키지 삭제(백업으로 옮김): ${str(folder)}` }) },
   "pi:data-backup": { describe: ([hostId]) => ({ hostId: str(hostId), summary: "Pi 데이터 백업" }) },
   "pi:data-delete": { describe: ([hostId]) => ({ hostId: str(hostId), summary: "Pi 데이터 삭제" }) },
+  // 비밀번호는 적지 않는다
+  "pi:session-export": {
+    describe: ([hostId, options]) => {
+      const o = options as { sessionFile?: unknown; content?: unknown; fullHistory?: unknown; password?: unknown };
+      const what = o.content === "none" ? "세션만" : o.content === "text" ? "글 파일" : o.fullHistory ? "전체 기록" : "변경";
+      return { hostId: str(hostId), summary: `세션 내보내기: ${str(o.sessionFile)} (${what}${o.password ? ", 암호화" : ""})` };
+    },
+  },
+  "pi:session-import": { describe: ([hostId, , targetDir]) => ({ hostId: str(hostId), summary: `세션 가져오기: ${str(targetDir)}` }) },
   "pi:pi-update": {
     describe: ([hostId, target, , force]) => ({ hostId: str(hostId), summary: `Pi 업데이트 (${str(target)}${force ? ", 다시 설치" : ""})` }),
   },

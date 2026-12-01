@@ -2,6 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createJsonlReader, encodeJsonl, type PiResponse } from "@pi-desktop/host-protocol";
 import { daemonTunables } from "./tunables";
 import { systemCaArgs } from "./system-ca";
+import { utf8ShellEnv } from "./shell-utf8";
 
 export interface PiProcessOptions {
   /** Pi를 실행할 node 실행 파일 */
@@ -54,9 +55,11 @@ export class PiProcess {
     if (this.child) throw new Error("이미 시작한 Pi 프로세스입니다");
     // 사내망의 회사 인증서도 믿게 한다 (system-ca.ts). node 실행 인자라 Pi가 띄우는 명령에는 번지지 않는다
     const caArgs = systemCaArgs(this.options.nodePath, this.options.env ?? process.env);
+    // Windows: Pi가 실행하는 명령의 한글 출력이 깨지지 않게 한다 (shell-utf8.ts)
+    const baseEnv = this.options.env ?? process.env;
     const child = spawn(this.options.nodePath, [...caArgs, this.options.cliPath, "--mode", "rpc", ...(this.options.args ?? [])], {
       cwd: this.options.cwd,
-      env: this.options.env ?? process.env,
+      env: { ...baseEnv, ...utf8ShellEnv(baseEnv) },
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
     });

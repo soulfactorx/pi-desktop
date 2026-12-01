@@ -10,6 +10,8 @@ const HANDLED = {
   workspaceSpecial: ["palette", "folder-pick", "new-folder", "pi-providers", "pi-settings", "model", "thinking"],
   palette: [
     "session-new-here",
+    "session-export",
+    "session-import",
     "export",
     "tui",
     "resources",
@@ -68,10 +70,10 @@ describe("웹 메뉴 (WEB_MENU)", () => {
     for (const id of webMenuCommandIds()) expect(desktop.has(id), id).toBe(true);
   });
 
-  it("웹에서 쓸 수 없는 앱 업데이트 말고는 데스크톱 메뉴의 명령을 모두 담는다", () => {
+  it("웹에서 쓸 수 없는 앱 업데이트·세션 옮기기(파일 저장·열기) 말고는 데스크톱 메뉴의 명령을 모두 담는다", () => {
     const web = new Set(webMenuCommandIds());
     const missing = menuCommandIds(appMenuTemplate("linux", noop)).filter((id) => !web.has(id));
-    expect(missing).toEqual(["app-update"]);
+    expect(missing).toEqual(["session-export", "session-import", "app-update"]);
   });
 
   it("묶음마다 항목이 있다", () => {

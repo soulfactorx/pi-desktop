@@ -5,6 +5,9 @@ import { isolationArgs, isolationEnv, mcpToolPattern } from "@pi-desktop/pi-isol
 import type { Duty } from "./types";
 import { mateTunables } from "./tunables";
 import { systemCaArgs } from "../../host-agent/src/system-ca";
+import { utf8ShellEnv } from "../../host-agent/src/shell-utf8";
+
+const withUtf8Shell = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => ({ ...env, ...utf8ShellEnv(env) });
 
 /**
  * 임무 한 번을 `pi --mode json`으로 실행한다 (설계 DESIGN-MATE.md §2.1, §4).
@@ -224,7 +227,8 @@ export function runPi(launch: PiLaunch, input: RunInput, signal?: AbortSignal): 
     // 사내망의 회사 인증서도 믿게 한다 (host-agent/system-ca.ts)
     const child = spawn(launch.nodePath ?? process.execPath, [...systemCaArgs(launch.nodePath), launch.cliPath, ...piArgs(input)], {
       cwd: input.workspace?.cwd ?? input.duty.cwd,
-      env: { ...withoutSecrets(process.env), ...launch.env, ...piEnv(input, input.duty.profile) },
+      // Windows: Pi가 실행하는 명령의 한글 출력이 깨지지 않게 한다 (host-agent/shell-utf8.ts)
+      env: withUtf8Shell({ ...withoutSecrets(process.env), ...launch.env, ...piEnv(input, input.duty.profile) }),
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
     });

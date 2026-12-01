@@ -386,6 +386,27 @@ app.whenReady().then(() => {
       return true;
     },
     appTunables: initAppTunables(app.getPath("userData")),
+    // 세션 옮기기 (session-move.ts): .pisession 파일 저장·열기
+    sessionMove: {
+      saveBundle: async (name) => {
+        const options = {
+          title: "세션 내보내기",
+          defaultPath: join(app.getPath("documents"), name),
+          filters: [{ name: "Pi Desktop 세션", extensions: ["pisession"] }],
+        };
+        const result = mainWindow ? await dialog.showSaveDialog(mainWindow, options) : await dialog.showSaveDialog(options);
+        return result.canceled ? undefined : result.filePath;
+      },
+      openBundle: async () => {
+        const options = {
+          title: "세션 가져오기",
+          properties: ["openFile" as const],
+          filters: [{ name: "Pi Desktop 세션", extensions: ["pisession"] }],
+        };
+        const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options);
+        return result.canceled ? undefined : result.filePaths[0];
+      },
+    },
   });
   // 문제 알리기 (shared/report.ts): 환경·최근 오류, 창 찍기, 그림을 클립보드로
   ipcMain.handle(IpcChannels.reportInfo, () =>

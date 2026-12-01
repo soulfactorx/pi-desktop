@@ -10,6 +10,11 @@ import type { TunableItem } from "@pi-desktop/agent-kit/tunables-core";
 import type {
   AuthCheckResult,
   DataBackupResult,
+  SessionExportOptions,
+  SessionExportPlan,
+  SessionExportResult,
+  SessionImportInspectResult,
+  SessionImportResult,
   CustomProviderForm,
   ModelsFileView,
   ModelsProbeResult,
@@ -378,6 +383,17 @@ export interface PiDesktopApi {
   emptyTrash(hostId: string, ids?: string[]): Promise<number>;
   /** 세션을 아카이브하거나 되돌린다 (파일은 그대로, 앱 목록에서만 숨김) */
   setArchived(hostId: string, path: string, archived: boolean): Promise<void>;
+  /** 세션 옮기기 (다른 PC에서 이어 하기): 무엇을 담을지 계획 */
+  sessionExportPlan(hostId: string, sessionFile: string): Promise<SessionExportPlan>;
+  /** 저장할 곳을 물은 뒤 .pisession 파일로 내보낸다. 취소하면 undefined. 웹은 지원하지 않는다 */
+  exportSession(hostId: string, options: SessionExportOptions, suggestedName: string): Promise<{ path: string; result: Omit<SessionExportResult, "id"> } | undefined>;
+  /** .pisession 파일을 골라 그 호스트로 보내고 요약을 받는다. 취소하면 undefined */
+  openSessionBundle(hostId: string): Promise<{ id: string; fileName: string; inspect: SessionImportInspectResult } | undefined>;
+  /** 암호화된 묶음을 비밀번호로 다시 본다 */
+  inspectSessionBundle(hostId: string, id: string, password?: string): Promise<SessionImportInspectResult>;
+  /** 받은 묶음을 targetDir에 풀고 세션을 넣는다 */
+  importSessionBundle(hostId: string, id: string, targetDir: string, password?: string): Promise<SessionImportResult>;
+  discardSessionBundle(hostId: string, id: string): Promise<void>;
   /** 세션 파일을 읽기만 해서 현재 대화를 받는다 (팔로우 모드) */
   readStored(hostId: string, path: string): Promise<StoredReadResult>;
   /** 세션 파일 변경 감시 시작·해제 (팔로우 모드) */
@@ -632,6 +648,12 @@ export const IpcChannels = {
   restoreTrash: "pi:restore-trash",
   emptyTrash: "pi:empty-trash",
   setArchived: "pi:set-archived",
+  sessionExportPlan: "pi:session-export-plan",
+  exportSession: "pi:session-export",
+  openSessionBundle: "pi:session-bundle-open",
+  inspectSessionBundle: "pi:session-bundle-inspect",
+  importSessionBundle: "pi:session-import",
+  discardSessionBundle: "pi:session-bundle-discard",
   readStored: "pi:read-stored",
   watchStored: "pi:watch-stored",
   unwatchStored: "pi:unwatch-stored",
