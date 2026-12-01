@@ -1,6 +1,9 @@
-import { join } from "node:path";
+import { createReadStream } from "node:fs";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
+import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
-import { readFile, stat } from "node:fs/promises";
+import { readdir, readFile, stat } from "node:fs/promises";
 import type { PiLocation, SessionHistoryParams, StoredReadResult, StoredSession } from "@pi-desktop/host-protocol";
 import { daemonTunables } from "./tunables";
 
@@ -50,7 +53,14 @@ export function loadPiSdk(pi: PiLocation): Promise<PiSdk> {
     const entry = pathToFileURL(join(pi.packageDir, "dist", "index.js")).href;
     sdk = (import(entry) as Promise<PiSdk>).catch((error: unknown) => {
       loaded.delete(pi.packageDir);
-      throw new Error(`Pi SDK를 불러오지 못했습니다 (${pi.version}): ${error instanceof Error ? error.message : String(error)}`);
+      const message = error instanceof Error ? error.message : String(error);
+      // 설치본에서 파일이 빠진 경우 (백신이 설치 중 파일을 막거나, 설치가 중간에 끊김). CLI 번들은 돌아도 SDK는 못 읽는다
+      const broken = /Cannot find module|ERR_MODULE_NOT_FOUND/.test(message);
+      throw new Error(
+        broken
+          ? `Pi 설치본에서 파일이 빠져 있어 Pi SDK를 불러오지 못했습니다 (${pi.version}). Pi 관리에서 Pi를 다시 설치하세요 (회사 백신이 설치 중 파일을 막았을 수 있습니다): ${message}`
+          : `Pi SDK를 불러오지 못했습니다 (${pi.version}): ${message}`,
+      );
     });
     loaded.set(pi.packageDir, sdk);
   }
@@ -70,6 +80,95 @@ export async function listStoredSessions(sdk: PiSdk, params: SessionHistoryParam
     .slice(0, params.limit ?? daemonTunables().num("daemon.sessionListLimit"));
   await markMissingCwds(sessions);
   return sessions;
+}
+
+/**
+ * Pi SDK를 못 불러올 때(설치본에서 파일이 빠짐 등) 세션 파일을 직접 읽어 목록을 만든다.
+ * Pi의 SessionManager.list·listAll(1.7.0)과 같은 규칙으로 읽는다: 첫 줄이 session 헤더, 이름은 마지막 session_info,
+ * 첫 질문은 첫 user 메시지의 글, 수정 시각은 마지막 user·assistant 메시지 시각. 기록이 보이는 것이 목적이라 대략 같으면 된다
+ */
+export async function listStoredSessionsFromFiles(params: SessionHistoryParams, env: NodeJS.ProcessEnv = process.env): Promise<StoredSession[]> {
+  const agentDir = env.PI_CODING_AGENT_DIR || join(homedir(), ".pi", "agent");
+  const root = params.sessionDir || env.PI_CODING_AGENT_SESSION_DIR || join(agentDir, "sessions");
+  let files: string[] = [];
+  if (params.cwd && !params.sessionDir) {
+    const safe = `--${resolve(params.cwd).replace(/^[/\\]/, "").replace(/[/\\:]/g, "-")}--`;
+    files = await jsonlFiles(join(root, safe));
+  } else if (params.sessionDir) {
+    files = await jsonlFiles(root);
+  } else {
+    const dirs = await readdir(root, { withFileTypes: true }).catch(() => []);
+    for (const d of dirs) if (d.isDirectory()) files.push(...(await jsonlFiles(join(root, d.name))));
+  }
+  const infos = (await Promise.all(files.map((f) => sessionInfoFromFile(f)))).filter((i): i is PiSessionInfo => i !== undefined);
+  const wanted = params.cwd && params.sessionDir ? resolve(params.cwd) : undefined;
+  const sessions = infos
+    .filter((i) => !wanted || resolve(i.cwd) === wanted)
+    .map((info) => toStoredSession(info))
+    .sort((a, b) => b.modified - a.modified)
+    .slice(0, params.limit ?? daemonTunables().num("daemon.sessionListLimit"));
+  await markMissingCwds(sessions);
+  return sessions;
+}
+
+async function jsonlFiles(dir: string): Promise<string[]> {
+  return (await readdir(dir).catch(() => [] as string[])).filter((f) => f.endsWith(".jsonl")).map((f) => join(dir, f));
+}
+
+async function sessionInfoFromFile(path: string): Promise<PiSessionInfo | undefined> {
+  const stream = createReadStream(path, { encoding: "utf8" });
+  try {
+    let header: Record<string, unknown> | undefined;
+    let name: string | undefined;
+    let messageCount = 0;
+    let firstMessage = "";
+    let last = 0;
+    for await (const line of createInterface({ input: stream, crlfDelay: Infinity })) {
+      if (!line.trim()) continue;
+      let entry: Record<string, unknown>;
+      try {
+        entry = JSON.parse(line) as Record<string, unknown>;
+      } catch {
+        continue;
+      }
+      if (!header) {
+        if (entry.type !== "session") return undefined;
+        header = entry;
+        continue;
+      }
+      if (entry.type === "session_info") name = typeof entry.name === "string" ? entry.name.trim() || undefined : undefined;
+      if (entry.type !== "message") continue;
+      messageCount++;
+      const message = entry.message as { role?: unknown; content?: unknown; timestamp?: unknown } | undefined;
+      if (message?.role !== "user" && message?.role !== "assistant") continue;
+      const at = typeof message.timestamp === "number" ? message.timestamp : new Date(String(entry.timestamp)).getTime();
+      if (!Number.isNaN(at)) last = Math.max(last, at);
+      const text =
+        typeof message.content === "string"
+          ? message.content
+          : Array.isArray(message.content)
+            ? (message.content as Array<{ type?: unknown; text?: unknown }>).filter((b) => b.type === "text").map((b) => String(b.text ?? "")).join(" ")
+            : "";
+      if (!firstMessage && message.role === "user" && text) firstMessage = text;
+    }
+    if (!header) return undefined;
+    const created = new Date(String(header.timestamp));
+    return {
+      path,
+      id: String(header.id ?? ""),
+      cwd: typeof header.cwd === "string" ? header.cwd : "",
+      ...(name ? { name } : {}),
+      ...(typeof header.parentSession === "string" ? { parentSessionPath: header.parentSession } : {}),
+      created,
+      modified: last > 0 ? new Date(last) : Number.isNaN(created.getTime()) ? (await stat(path)).mtime : created,
+      messageCount,
+      firstMessage: firstMessage || "(no messages)",
+    };
+  } catch {
+    return undefined;
+  } finally {
+    stream.destroy();
+  }
 }
 
 /**

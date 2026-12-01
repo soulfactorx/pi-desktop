@@ -133,7 +133,7 @@ import { FileIndex } from "./file-search";
 import { FileWatcher } from "./file-watcher";
 import { watchTree } from "./tree-watcher";
 import { Playground } from "./playground";
-import { listStoredSessions, loadPiSdk, readStoredSession } from "./pi-sdk";
+import { listStoredSessions, listStoredSessionsFromFiles, loadPiSdk, readStoredSession } from "./pi-sdk";
 import { listPiModels } from "./pi-models";
 import { EXTENSION_TEMPLATES } from "./extension-templates";
 import { createPackage, deleteMyPackage, listMyPackages } from "./package-scaffold";
@@ -788,7 +788,15 @@ export class AgentDaemon {
     peer.handle(Methods.sessionHistory, async (params): Promise<StoredSession[]> => {
       const p = (params ?? {}) as SessionHistoryParams;
       const pi = await locatePi({ piCliPath: p.piCliPath, env: this.env });
-      const [sessions, archive] = await Promise.all([listStoredSessions(await loadPiSdk(pi), p), loadArchive(agentHome(this.env))]);
+      // Pi SDK를 못 불러오면(설치본에서 파일이 빠짐 등) 세션 파일을 직접 읽어 목록만이라도 보인다
+      const list = loadPiSdk(pi).then(
+        (sdk) => listStoredSessions(sdk, p),
+        (error: Error) => {
+          this.log(`기록: ${error.message} → 세션 파일을 직접 읽습니다`);
+          return listStoredSessionsFromFiles(p, this.env);
+        },
+      );
+      const [sessions, archive] = await Promise.all([list, loadArchive(agentHome(this.env))]);
       for (const session of sessions) if (archive[session.path] !== undefined) session.archived = true;
       return sessions;
     });
