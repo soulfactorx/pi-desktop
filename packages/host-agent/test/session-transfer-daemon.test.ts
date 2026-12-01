@@ -6,7 +6,16 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Methods, type SessionExportPlan, type SessionExportResult, type SessionImportInspectResult, type SessionImportResult } from "@pi-desktop/host-protocol";
 import { isolatedEnv, TestClient } from "./helpers/agent-client";
 
-const gitEnv = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid" };
+const gitEnv = {
+  GIT_AUTHOR_NAME: "t",
+  GIT_AUTHOR_EMAIL: "t@example.invalid",
+  GIT_COMMITTER_NAME: "t",
+  GIT_COMMITTER_EMAIL: "t@example.invalid",
+  // Windows git의 줄 끝 바꾸기(CRLF)를 끈다
+  GIT_CONFIG_COUNT: "1",
+  GIT_CONFIG_KEY_0: "core.autocrlf",
+  GIT_CONFIG_VALUE_0: "false",
+};
 const run = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, env: { ...process.env, ...gitEnv }, stdio: ["ignore", "pipe", "pipe"] });
 
 /** 앱(session-move.ts)이 하는 순서대로 데몬과 주고받는다: 계획 → 내보내기 → 조각 받기 → 조각 보내기 → 요약 → 풀기 */

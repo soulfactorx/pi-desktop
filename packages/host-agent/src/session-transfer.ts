@@ -144,6 +144,8 @@ export function cleanRemote(url: string): string {
 
 interface GitInfo {
   root: string;
+  /** 저장소 안에서 작업 폴더의 위치 (/로, "" = 맨 위) */
+  subdir: string;
   head: string;
   branch?: string;
   remote?: string;
@@ -152,8 +154,12 @@ interface GitInfo {
 }
 
 async function gitInfo(cwd: string): Promise<GitInfo | undefined> {
-  const top = await git(cwd, ["rev-parse", "--show-toplevel"], { allowFail: true });
-  if (!top.ok) return undefined;
+  // 저장소 맨 위는 git이 알려 주는 경로(긴 이름) 대신 작업 폴더에서 거슬러 올라간다.
+  // Windows는 같은 폴더를 짧은 이름(RUNNER~1)과 긴 이름으로 부를 수 있어, 두 경로의 상대 경로가 엉뚱해진다
+  const prefix = await git(cwd, ["rev-parse", "--show-prefix"], { allowFail: true });
+  if (!prefix.ok) return undefined;
+  const depth = text(prefix.out).split("/").filter(Boolean).length;
+  const root = resolve(cwd, ...Array<string>(depth).fill(".."));
   const head = await git(cwd, ["rev-parse", "HEAD"], { allowFail: true });
   // 커밋이 하나도 없는 저장소는 폴더로 다룬다
   if (!head.ok) return undefined;
@@ -162,7 +168,8 @@ async function gitInfo(cwd: string): Promise<GitInfo | undefined> {
   const remotes = text((await git(cwd, ["remote"], { allowFail: true })).out);
   const unpushed = remotes ? Number(text((await git(cwd, ["rev-list", "--count", "HEAD", "--not", "--remotes"], { allowFail: true })).out)) || 0 : 0;
   return {
-    root: resolve(text(top.out)),
+    root,
+    subdir: text(prefix.out).replace(/\/+$/, ""),
     head: text(head.out),
     ...(branch && branch !== "HEAD" ? { branch } : {}),
     ...(remote.ok && text(remote.out) ? { remote: cleanRemote(text(remote.out)) } : {}),
@@ -302,7 +309,7 @@ export async function exportPlan(sessionFile: string): Promise<SessionExportPlan
       project: {
         kind: "git",
         root: info.root,
-        subdir: relative(info.root, resolve(cwd)).split(sep).join("/"),
+        subdir: info.subdir,
         head: info.head,
         ...(info.branch ? { branch: info.branch } : {}),
         ...(info.remote ? { remote: info.remote } : {}),
@@ -493,10 +500,11 @@ export async function importBundle(
       const bundleFile = join(temp, "repo.bundle");
       if (p.bundle) await writeFile(bundleFile, files.get("repo.bundle")!);
       const empty = await isEmptyDir(target);
-      const existingTop = empty === false ? await git(target, ["rev-parse", "--show-toplevel"], { allowFail: true }) : undefined;
+      // 저장소 맨 위인지는 --show-prefix로 본다 (Windows의 짧은·긴 이름이 섞여도 맞게)
+      const existingTop = empty === false ? await git(target, ["rev-parse", "--show-prefix"], { allowFail: true }) : undefined;
       let clonedFromBundle = false;
       if (existingTop?.ok) {
-        if (resolve(text(existingTop.out)) !== target) throw new Error("고른 폴더는 다른 git 저장소의 하위 폴더입니다. 저장소 맨 위 폴더를 고르세요");
+        if (text(existingTop.out)) throw new Error("고른 폴더는 다른 git 저장소의 하위 폴더입니다. 저장소 맨 위 폴더를 고르세요");
         const dirty = text((await git(target, ["status", "--porcelain"])).out);
         if (dirty) throw new Error("고른 저장소에 커밋하지 않은 변경이 있습니다. 정리하거나 다른 폴더를 고르세요");
         if (p.remote) {

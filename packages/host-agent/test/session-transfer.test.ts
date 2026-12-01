@@ -23,6 +23,10 @@ Object.assign(process.env, {
   GIT_AUTHOR_EMAIL: "test@example.invalid",
   GIT_COMMITTER_NAME: "test",
   GIT_COMMITTER_EMAIL: "test@example.invalid",
+  // Windows git의 줄 끝 바꾸기(CRLF)를 끈다 (파일 내용을 그대로 비교한다)
+  GIT_CONFIG_COUNT: "1",
+  GIT_CONFIG_KEY_0: "core.autocrlf",
+  GIT_CONFIG_VALUE_0: "false",
 });
 
 const run = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -84,7 +88,8 @@ describe("세션 옮기기: 묶음 형식", () => {
     const out = JSON.parse(rewritePaths(line, "C:\\Users\\a\\proj", "D:\\work\\proj")).t as string;
     expect(out).toBe("D:\\work\\proj\\src D:/work/proj/x /d/work/proj/y C:\\Users\\a\\proj2");
     expect(rewritePaths('"/home/a/p/x"', "/home/a/p", "/Users/b/p")).toBe('"/Users/b/p/x"');
-    expect(sessionDirName("/home/a/p")).toBe("--home-a-p--");
+    if (process.platform === "win32") expect(sessionDirName("C:\\a\\p")).toBe("--C--a-p--");
+    else expect(sessionDirName("/home/a/p")).toBe("--home-a-p--");
   });
 
   it("조각으로 주고받는다", () => {
