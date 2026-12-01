@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, screen, shell, type MenuItemConstructorOptions } from "electron";
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, nativeImage, Notification, screen, shell, type MenuItemConstructorOptions } from "electron";
 import { pendingAlerts } from "./pending-alerts";
 import { existsSync as fileExists, writeFileSync as writeFlag } from "node:fs";
 import { createAppTray, type AppTray } from "./tray";
@@ -13,6 +13,7 @@ import { SshHostStore } from "./ssh-hosts";
 import { ImportStore } from "./imports";
 import { CopyStore } from "./copies";
 import { ActionLog } from "./action-log";
+import { ErrorRing, reportSystemInfo } from "./report-info";
 import { Updater } from "./updater";
 import { appMenuTemplate } from "./app-menu";
 import { ReplayCollector } from "./replay-collector";
@@ -58,6 +59,12 @@ let appTray: AppTray | undefined;
 
 let mainWindow: BrowserWindow | undefined;
 let hosts: HostManager | undefined;
+
+// 문제 알리기에 담을 main의 최근 오류 (문제 알리기 화면에서 사용자가 보고 고른 뒤에만 나간다)
+const mainErrors = new ErrorRing("main");
+mainErrors.capture();
+app.on("render-process-gone", (_event, _contents, details) => mainErrors.add("error", `화면 프로세스가 끝남: ${details.reason} (종료 코드 ${details.exitCode})`));
+app.on("child-process-gone", (_event, details) => mainErrors.add("error", `하위 프로세스가 끝남: ${details.type} ${details.reason} (종료 코드 ${details.exitCode})`));
 const replays = new ReplayCollector<SessionEventNotification>();
 
 /** 렌더러로 알림을 보낸다. 창이 닫혀 있으면 버린다 (다시 열면 저널에서 재생하므로 잃지 않음). */
@@ -251,6 +258,20 @@ function workspaceMenu(): MenuItemConstructorOptions {
 
 let updaterRef: Updater | undefined;
 
+/**
+ * 문제 알리기 창을 연다 (화면의 Shell이 띄운다, renderer/ReportLayer.tsx). Agent·Mate 메뉴에서도 부른다.
+ * mode "pick"은 화면에서 지점을 가리켜 고르는 것부터 시작한다. 창이 없으면 열고, 화면이 뜬 뒤에 보낸다
+ */
+function openReport(workspace: WorkspaceId, mode: "issue" | "pick"): void {
+  const command = `report-${mode}:${workspace}`;
+  if (revealWindow(mainWindow)) {
+    sendToRenderer(IpcChannels.menuCommand, command);
+    return;
+  }
+  createWindow();
+  mainWindow?.webContents.once("did-finish-load", () => setTimeout(() => sendToRenderer(IpcChannels.menuCommand, command), 1500));
+}
+
 /** Mate를 보는 동안의 메뉴바: Mate는 기능 화면을 화면 안의 탭으로 열므로 편집·보기만 둔다 ("작업 공간"은 setAppMenu가 더한다) */
 function mateMenuTemplate(about: () => void): MenuItemConstructorOptions[] {
   const mac = process.platform === "darwin";
@@ -272,6 +293,10 @@ function mateMenuTemplate(about: () => void): MenuItemConstructorOptions[] {
       label: "도움말",
       submenu: [
         { label: "업데이트 확인", click: () => void updaterRef?.check(true) },
+        { type: "separator" },
+        { label: "문제 알리기·개선 제안…", click: () => openReport("mate", "issue") },
+        { label: "화면에서 가리켜 알리기", click: () => openReport("mate", "pick") },
+        { type: "separator" },
         { label: "Pi Desktop 정보", click: about },
       ],
     },
@@ -294,6 +319,7 @@ function setAppMenu(target?: { id: PluginWorkspaceId; win: BrowserWindow }): voi
           command: (id) => workspaces.agentMenuCommand(id, target?.win),
           checkForUpdates: () => void updaterRef?.check(true),
           openReleases: () => void updaterRef?.openRelease(),
+          reportIssue: (mode) => openReport("agent", mode),
           about,
         })
       : current === "mate"
@@ -345,12 +371,13 @@ app.whenReady().then(() => {
     sshHosts,
     ...hostEventHandlers(sendToRenderer, replays),
   });
+  const actionLog = new ActionLog(join(app.getPath("userData"), "activity-log.jsonl"));
   registerHandlers(ipcRouter, {
     manager: hosts,
     sshHosts,
     imports: new ImportStore(join(app.getPath("userData"), "imports.json")),
     copies: new CopyStore(join(app.getPath("userData"), "copies.json")),
-    actionLog: new ActionLog(join(app.getPath("userData"), "activity-log.jsonl")),
+    actionLog,
     terminals,
     replays,
     pickDirectory,
@@ -359,6 +386,24 @@ app.whenReady().then(() => {
       return true;
     },
     appTunables: initAppTunables(app.getPath("userData")),
+  });
+  // 문제 알리기 (shared/report.ts): 환경·최근 오류, 창 찍기, 그림을 클립보드로
+  ipcMain.handle(IpcChannels.reportInfo, () =>
+    reportSystemInfo({ app: app.getVersion(), shell: "electron", packaged: app.isPackaged, locale: app.getLocale(), errors: mainErrors, actionLog }),
+  );
+  ipcMain.handle(IpcChannels.reportCapture, async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (!win || win.isDestroyed()) return undefined;
+    const image = await win.webContents.capturePage();
+    return image.isEmpty() ? undefined : image.toDataURL();
+  });
+  ipcMain.handle(IpcChannels.reportCopyImage, async (_event, dataUrl: unknown) => {
+    const prefix = "data:image/png;base64,";
+    if (typeof dataUrl !== "string" || !dataUrl.startsWith(prefix) || dataUrl.length > 30_000_000) return false;
+    const png = Buffer.from(dataUrl.slice(prefix.length), "base64");
+    if (png.length === 0) return false;
+    await clipboard.write([new ClipboardItem({ "image/png": new Blob([png], { type: "image/png" }) })]);
+    return true;
   });
   // 앱 기능 메뉴: 항목은 화면(지금 탭)에 명령 id를 보낸다 (app-menu.ts). 작업 공간에 따라 바뀐다 (setAppMenu)
   setAppMenu();

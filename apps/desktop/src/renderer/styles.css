@@ -4564,3 +4564,195 @@ img.zoomable {
     font-size: 26px;
   }
 }
+
+/* ── 문제 알리기 (ReportLayer.tsx) ─────────────────────── */
+.report-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+}
+
+.report-menu {
+  position: fixed;
+  min-width: 200px;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 28px rgb(0 0 0 / 35%);
+}
+
+.report-menu button {
+  text-align: left;
+  background: transparent;
+  border: 0;
+  padding: 7px 10px;
+  border-radius: 6px;
+}
+
+.report-menu button:hover,
+.report-menu button:focus-visible {
+  background: var(--panel-2);
+}
+
+.report-pick {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  cursor: crosshair;
+}
+
+.report-pick-box {
+  position: fixed;
+  pointer-events: none;
+  border: 2px solid var(--bad);
+  background: rgb(242 85 90 / 10%);
+  border-radius: 4px;
+}
+
+.report-pick-hint {
+  position: fixed;
+  left: 50%;
+  top: 12px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 32px);
+  padding: 8px 12px;
+  background: var(--panel);
+  border: 1px solid var(--bad);
+  border-radius: 999px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 30%);
+  cursor: default;
+}
+
+.report-dialog {
+  width: min(640px, calc(100vw - 32px));
+}
+
+.report-dialog .modal-input {
+  margin: 4px 0 8px;
+  resize: vertical;
+}
+
+.report-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.report-toggle {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.report-toggle button {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.report-toggle button.on {
+  background: var(--accent);
+  color: #fff;
+}
+
+.report-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.report-include {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 6px 0 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.report-include legend {
+  padding: 0 4px;
+  color: var(--muted);
+}
+
+.report-include label {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  word-break: break-word;
+}
+
+.report-include code {
+  font-size: 12px;
+}
+
+.report-muted {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.report-shot {
+  display: block;
+  max-width: 100%;
+  max-height: 180px;
+  margin: 0 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  object-fit: contain;
+}
+
+.report-hide {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.report-guard {
+  margin: 4px 0 8px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--warn);
+  background: var(--panel-2);
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.report-preview {
+  max-height: 260px;
+  overflow: auto;
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: 12px/1.45 ui-monospace, Consolas, monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.report-note {
+  margin: 4px 0;
+  color: var(--accent);
+}
+
+.report-steps {
+  margin: 6px 0 10px;
+  padding-left: 20px;
+  line-height: 1.6;
+}
+
+.report-dialog .modal-actions {
+  flex-wrap: wrap;
+}

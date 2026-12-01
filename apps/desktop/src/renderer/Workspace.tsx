@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ResizeHandle } from "./ResizeHandle";
 import type { ConfiguredPackageInfo, StoredSession } from "@pi-desktop/host-protocol/messages";
-import type { PendingQueue } from "./chat-state";
+import type { ChatItem, PendingQueue } from "./chat-state";
+import type { ReportPiContext } from "../shared/report";
+import { REPORT_CONTEXT_EVENT, type ReportContextRequest } from "./report-bridge";
 import { withQuote } from "./quote-text";
 import { ChatView } from "./ChatView";
 import { ChoiceDialog } from "./ChoiceDialog";
@@ -926,6 +928,60 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
     }
     command.run();
   };
+  // 문제 알리기 (ReportLayer): 보고 있는 탭이 연결·세션·대화창의 최근 오류와 툴 실행을 알려 준다
+  const reportRef = useRef<() => ReportPiContext>(() => ({ connection: "idle", notices: [], tools: [] }));
+  reportRef.current = () => {
+    const items = chat.items;
+    const notices = items
+      .filter((i): i is Extract<ChatItem, { kind: "notice" }> => i.kind === "notice" && i.level === "error")
+      .slice(-5)
+      .map((i) => `${i.text}${i.detail ? `\n${i.detail.slice(0, 800)}` : ""}`);
+    const tools = items
+      .filter((i): i is Extract<ChatItem, { kind: "tool" }> => i.kind === "tool")
+      .slice(-6)
+      .map((t) => ({
+        name: t.toolName,
+        status: t.status,
+        ...(t.exitCode !== undefined ? { exitCode: t.exitCode } : {}),
+        ...(t.status === "error" || (t.exitCode ?? 0) !== 0 ? { output: t.output.slice(-1200) } : {}),
+      }));
+    return {
+      connection: connection.status,
+      ...(host || connection.status === "connected"
+        ? {
+            host: {
+              kind: host?.kind ?? hostId.split(":")[0] ?? "local",
+              ...(connection.status === "connected"
+                ? { agentVersion: connection.host.agentVersion, platform: connection.host.platform, node: connection.host.nodeVersion }
+                : {}),
+            },
+          }
+        : {}),
+      ...(session
+        ? {
+            session: {
+              state: session.state,
+              busy: session.busy,
+              piVersion: session.piVersion,
+              ...(sessionInfo.info.model ? { model: `${sessionInfo.info.model.provider}/${sessionInfo.info.model.id}` } : {}),
+              ...(sessionInfo.info.thinkingLevel ? { thinking: sessionInfo.info.thinkingLevel } : {}),
+              items: items.length,
+            },
+          }
+        : {}),
+      notices,
+      tools,
+    };
+  };
+  useEffect(() => {
+    if (!active) return;
+    const onReport = (e: Event) => {
+      (e as CustomEvent<ReportContextRequest>).detail.pi = reportRef.current();
+    };
+    window.addEventListener(REPORT_CONTEXT_EVENT, onReport);
+    return () => window.removeEventListener(REPORT_CONTEXT_EVENT, onReport);
+  }, [active]);
+
   useEffect(() => {
     if (!active) return;
     const onMenu = (e: Event) => menuRef.current((e as CustomEvent<string>).detail);

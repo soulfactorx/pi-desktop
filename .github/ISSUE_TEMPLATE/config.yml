@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 앱에서 바로 알리기 (권장)
+    url: https://github.com/soulfactorx/pi-desktop/blob/main/docs/ISSUE-REPORTING.md
+    about: Pi Desktop의 도움말 → "문제 알리기·개선 제안…" 또는 화면에서 오른쪽 클릭으로 알리면 환경·오류가 자동으로 담기고 비밀 값은 가려집니다.

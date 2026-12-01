@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
+import { canReport, describeElement, requestReport } from "../../../desktop/src/renderer/report-bridge";
 
 interface Spot {
   text: string;
@@ -35,7 +36,7 @@ export function QuoteAsk({ root, onQuote }: { root: RefObject<HTMLElement | null
       const box = el.getBoundingClientRect();
       // 고른 끝이 대화 상자 밖으로 스크롤되면 숨긴다
       if (end.bottom < box.top || end.top > box.bottom) return setSpot(undefined);
-      const width = 230;
+      const width = canReport() ? 310 : 230;
       const left = Math.max(8, Math.min(end.right - width / 2, window.innerWidth - width - 8));
       const below = end.bottom + 8;
       const top = below + 36 > Math.min(box.bottom, window.innerHeight) ? Math.max(8, end.top - 44) : below;
@@ -90,6 +91,26 @@ export function QuoteAsk({ root, onQuote }: { root: RefObject<HTMLElement | null
       >
         {copied ? "✓ 복사함" : "⧉ 복사"}
       </button>
+      {canReport() && (
+        <button
+          type="button"
+          className="quote-ask"
+          title="고른 글과 그 주변 내용을 담아 문제를 알리거나 개선을 제안합니다 (GitHub 이슈)"
+          onClick={() => {
+            const node = document.getSelection()?.anchorNode;
+            const el = node instanceof Element ? node : node?.parentElement;
+            // iframe(Agent·Mate)에서 부르면 맨 위 창이 작업 공간을 바로 잡는다
+            requestReport({
+              mode: "issue",
+              kind: "bug",
+              ...(el ? { target: describeElement(el, "pi") } : {}),
+            });
+            setSpot(undefined);
+          }}
+        >
+          ⚑ 알리기
+        </button>
+      )}
     </div>,
     document.body,
   );

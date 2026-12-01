@@ -1,3 +1,4 @@
+import type { ReportSystemInfo } from "./report";
 /**
  * main ↔ renderer 사이의 IPC 계약.
  *
@@ -534,6 +535,12 @@ export interface PiDesktopApi {
   installUpdate(): Promise<void>;
   /** 새 버전의 릴리스 페이지를 연다 (알리기만 하는 곳) */
   openRelease(): Promise<void>;
+  /** 문제 알리기 (shared/report.ts): 앱 환경과 main·서버의 최근 오류·작업 기록 */
+  reportInfo(): Promise<ReportSystemInfo>;
+  /** 문제 알리기: 창 화면을 PNG data URL로 찍는다. 웹은 찍을 수 없어 undefined */
+  reportCapture(): Promise<string | undefined>;
+  /** 문제 알리기: PNG data URL을 클립보드에 그림으로 복사한다. 못 하면 false */
+  reportCopyImage(dataUrl: string): Promise<boolean>;
   onUpdateState(listener: (state: UpdateState) => void): () => void;
   /** 메뉴바에서 고른 명령 id (app-menu.ts) */
   onMenuCommand(listener: (id: string) => void): () => void;
@@ -673,6 +680,9 @@ export const IpcChannels = {
   confirmUpdate: "pi:confirm-update",
   installUpdate: "pi:install-update",
   openRelease: "pi:open-release",
+  reportInfo: "pi:report-info",
+  reportCapture: "pi:report-capture",
+  reportCopyImage: "pi:report-copy-image",
   updateStateChanged: "pi:update-state-changed",
   menuCommand: "pi:menu-command",
   // 작업 공간 (DESIGN-ONE-APP.md). 설치본(Electron)에서만 처리한다

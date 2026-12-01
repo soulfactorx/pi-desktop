@@ -90,7 +90,9 @@ export const WEB_MENU: WebMenuGroup[] = [
     items: [
       link("릴리스 노트", `${REPO}/releases`),
       link("사용 설명 (README)", `${REPO}#readme`),
-      link("문제 알리기", `${REPO}/issues`),
+      command("report-issue", "문제 알리기·개선 제안…"),
+      command("report-pick", "화면에서 가리켜 알리기"),
+      link("올라온 이슈 보기", `${REPO}/issues`),
       link("Pi 문서", "https://pi.dev"),
     ],
   },

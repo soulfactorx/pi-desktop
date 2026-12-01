@@ -1,0 +1,25 @@
+name: 앱 보고 라벨
+
+# 앱에서 올린 이슈(본문 첫 줄의 <!-- pi-desktop-report v1 -->, apps/desktop/src/shared/report.ts)에 라벨을 단다.
+# 새 이슈 주소의 labels는 저장소 권한이 있는 사람에게만 적용되므로, 동료가 올린 보고에도 같은 라벨이 붙게 한다.
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  issues: write
+
+jobs:
+  label:
+    if: contains(github.event.issue.body, '<!-- pi-desktop-report v1 -->')
+    runs-on: ubuntu-latest
+    steps:
+      - name: 라벨 달기
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+          TITLE: ${{ github.event.issue.title }}
+        run: |
+          kind=bug
+          case "$TITLE" in "[개선]"*) kind=enhancement ;; esac
+          gh api -X POST "repos/${{ github.repository }}/issues/$ISSUE/labels" -f "labels[]=app-report" -f "labels[]=$kind" > /dev/null

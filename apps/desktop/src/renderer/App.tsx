@@ -17,6 +17,7 @@ import { sharedEventLog } from "./event-log";
 import { UpdateBadge, useUpdateState } from "./UpdateBadge";
 import { forgetTab, MAIN_TAB, setTabHost, setTabSession } from "./use-session";
 import { MENU_EVENT, Workspace, type WorkspaceStatus } from "./Workspace";
+import { openReport } from "./report-bridge";
 import { WebMenu } from "./WebMenu";
 import { OPEN_SESSION_EVENT, type SessionTarget } from "../shared/web-files";
 
@@ -227,6 +228,11 @@ export function App() {
   appCommandsRef.current = appCommands;
   // 웹(pi-web)에는 메뉴바가 없어 화면 안의 메뉴(WebMenu)가 같은 처리를 부른다.
   const runMenuCommand = useCallback((id: string) => {
+    // 문제 알리기는 작업 공간 위에 뜨는 창이라 Shell(ReportLayer)이 연다. "report-issue:mate"처럼 작업 공간이 붙어 올 수 있다
+    if (id.startsWith("report-")) {
+      openReport(id);
+      return;
+    }
     if (id === "activity") {
       setActivityOpen((n) => n + 1);
       return;

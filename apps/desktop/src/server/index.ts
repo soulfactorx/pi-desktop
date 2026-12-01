@@ -11,6 +11,7 @@ import { PushCenter } from "@pi-desktop/web-shell/push";
 import { ShellChannels } from "@pi-desktop/web-shell/protocol";
 import { IpcChannels, type UpdateState } from "../shared/api";
 import { ActionLog } from "../main/action-log";
+import { ErrorRing, reportSystemInfo } from "../main/report-info";
 import { agentVersion } from "../main/agent-build";
 import { appNum, initAppTunables } from "../main/app-tunables";
 import { CopyStore } from "../main/copies";
@@ -118,12 +119,17 @@ function notifyInBackground(hostId: string, n: SessionEventNotification): void {
 }
 const terminals = new TerminalService({ data: IpcChannels.terminalData, exit: IpcChannels.terminalExit });
 
+// 문제 알리기에 담을 서버의 최근 오류 (사용자가 보고 고른 뒤에만 나간다)
+const serverErrors = new ErrorRing("server");
+serverErrors.capture();
+const actionLog = new ActionLog(join(dataDir, "activity-log.jsonl"));
+
 registerHandlers(router, {
   manager: hosts,
   sshHosts,
   imports: new ImportStore(join(dataDir, "imports.json")),
   copies: new CopyStore(join(dataDir, "copies.json")),
-  actionLog: new ActionLog(join(dataDir, "activity-log.jsonl")),
+  actionLog,
   terminals,
   replays,
   // 브라우저는 서버의 OS 대화상자를 띄울 수 없다. 화면은 대신 폴더 탐색 창을 쓴다 (shell === "web")
@@ -139,6 +145,12 @@ router.handle(IpcChannels.checkForUpdates, () => noUpdates);
 router.handle(IpcChannels.confirmUpdate, () => undefined);
 router.handle(IpcChannels.installUpdate, () => undefined);
 router.handle(IpcChannels.openRelease, () => undefined);
+// 문제 알리기: 웹은 서버가 창을 찍을 수 없고, 클립보드는 화면(브라우저)이 직접 쓴다
+router.handle(IpcChannels.reportInfo, () =>
+  reportSystemInfo({ app: version, shell: "web", packaged: true, locale: Intl.DateTimeFormat().resolvedOptions().locale, errors: serverErrors, actionLog }),
+);
+router.handle(IpcChannels.reportCapture, () => undefined);
+router.handle(IpcChannels.reportCopyImage, () => false);
 // 작업 공간 (DESIGN-ONE-APP.md P4): 함께 뜬 Agent·Mate 웹 서버를 작업 공간 막대에 띄운다. 켜고 끄기는 pi-web 명령이 한다
 router.handle(IpcChannels.workspacesState, () => webWorkspacesState(dataDir, embed));
 router.handle(IpcChannels.setWorkspaceEnabled, () => {
