@@ -25,6 +25,8 @@ export interface MenuHandlers {
   command: (id: MenuCommand) => void;
   checkForUpdates: () => void;
   openReleases: () => void;
+  /** 문제 알리기 (한 앱의 Agent 작업 공간에서만. 화면은 Pi Desktop 창이 띄운다) */
+  reportIssue?: (mode: "issue" | "pick") => void;
   about: () => void;
 }
 
@@ -77,6 +79,13 @@ export function appMenuTemplate(platform: NodeJS.Platform, isPackaged: boolean, 
       submenu: [
         { label: "업데이트 확인…", click: h.checkForUpdates },
         { label: "릴리스 페이지", click: h.openReleases },
+        ...(h.reportIssue
+          ? [
+              { type: "separator" as const },
+              { label: "문제 알리기·개선 제안…", click: () => h.reportIssue?.("issue") },
+              { label: "화면에서 가리켜 알리기", click: () => h.reportIssue?.("pick") },
+            ]
+          : []),
         { type: "separator" },
         { label: "Pi Desktop Agent 정보", click: h.about },
       ],

@@ -3,6 +3,7 @@ import type { WorkspaceId, WorkspacesState } from "../shared/api";
 import { App } from "./App";
 import { isWebClient } from "./clipboard-images";
 import { UpdateStrip, useUpdateState } from "./UpdateBadge";
+import { ReportLayer } from "./ReportLayer";
 
 /**
  * 웹에서는 Agent·Mate가 같은 서버의 /agent/·/mate/ 아래에 있다 (한 포트, pi-web start). 지금 연 주소에 붙여 연다
@@ -113,12 +114,14 @@ export function Shell() {
             <UpdateStrip state={update} />
             <iframe
               className="space-frame"
+              data-workspace={p.id}
               title={p.name}
               src={frameUrl(p.url!)}
               onLoad={() => void window.piDesktop.workspaceReady(p.id).catch(() => undefined)}
             />
           </div>
         ))}
+      <ReportLayer active={active} />
     </div>
   );
 }
