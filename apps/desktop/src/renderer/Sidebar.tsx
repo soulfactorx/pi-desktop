@@ -286,7 +286,14 @@ export function Sidebar(props: Props) {
             )}
           </div>
         ) : (
-          error && <p className="sidebar-error">{error}</p>
+          error && (
+            <p className="sidebar-error">
+              {error}{" "}
+              <button type="button" className="link-button" disabled={loading} onClick={() => void load()}>
+                다시 읽기
+              </button>
+            </p>
+          )
         )}
         {piMissing === false && !error && !loading && shownHistory.length === 0 && history.length === 0 && (
           <p className="sidebar-empty">저장된 세션이 없습니다.</p>

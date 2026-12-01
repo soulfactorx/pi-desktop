@@ -121,7 +121,7 @@ export function TerminalView({
       fontSize: 13,
       cursorBlink: true,
       scrollback: 5000,
-      theme: { background: color("--bg", "#16171d"), foreground: color("--text", "#e6e7ec") },
+      theme: terminalTheme(color),
     });
     const fit = new FitAddon();
     fitRef.current = fit;
@@ -532,4 +532,23 @@ async function pasteClipboard(term: Terminal, beforePaste: () => void): Promise<
 /** 글자 하나를 만드는 진짜 키인지 (화면 키보드의 229, Enter·Tab·방향키 같은 이름 있는 키, Ctrl·Alt·Meta 조합은 아니다) */
 function isCharacterKey(e: KeyboardEvent): boolean {
   return e.keyCode !== 229 && Array.from(e.key).length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey;
+}
+
+/**
+ * 터미널 색. xterm 기본 선택 색은 반투명한 흰색이라 밝은 테마(Windows 기본)에서는 배경과 거의 같아 고른 부분이 보이지 않았고,
+ * 커서도 흰색이라 보이지 않았다. 앱의 강조색으로 선택을 칠하고(창 밖으로 초점이 가도 옅게 남김), 커서는 글자색으로 그린다.
+ */
+export function terminalTheme(color: (name: string, fallback: string) => string): Record<string, string> {
+  const background = color("--bg", "#16171d");
+  const foreground = color("--text", "#e6e7ec");
+  const accent = color("--accent", "#6c8cff");
+  const tint = (alpha: string) => (/^#[0-9a-f]{6}$/i.test(accent) ? `${accent}${alpha}` : accent);
+  return {
+    background,
+    foreground,
+    cursor: foreground,
+    cursorAccent: background,
+    selectionBackground: tint("66"),
+    selectionInactiveBackground: tint("38"),
+  };
 }

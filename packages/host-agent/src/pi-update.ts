@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { homedir } from "node:os";
 import type { PiLocation, PiUpdateTarget } from "@pi-desktop/host-protocol";
+import { systemCaArgs } from "./system-ca";
 import { daemonTunables } from "./tunables";
 
 /**
@@ -37,7 +38,8 @@ export function runPiUpdate(
   target: PiUpdateTarget,
   options: { force?: boolean; env?: NodeJS.ProcessEnv; onOutput?: (chunk: string) => void; timeoutMs?: number } = {},
 ): Promise<PiUpdateRun> {
-  const args = [pi.cliPath, ...UPDATE_ARGS[target], ...(options.force && target !== "models" ? ["--force"] : [])];
+  // 사내망: 최신 버전 확인(fetch)이 OS 인증서 저장소의 회사 인증서도 믿게 한다 (system-ca.ts)
+  const args = [...systemCaArgs(pi.nodePath, options.env ?? process.env), pi.cliPath, ...UPDATE_ARGS[target], ...(options.force && target !== "models" ? ["--force"] : [])];
   return new Promise((resolve) => {
     const child = spawn(pi.nodePath ?? process.execPath, args, {
       cwd: homedir(),

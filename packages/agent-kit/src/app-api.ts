@@ -33,6 +33,7 @@ import { searchSessions, type SearchableSession } from "./history-search";
 import { agentTunables } from "./tunables";
 import { toolTextStore } from "./tool-texts-store";
 import { approvePairing, checkPairings, forgetPeer, networkState, pairWith, previewPeer, rejectPairing, saveCard, setNetworkSettings, setPeerPolicy } from "./network";
+import { systemCaArgs } from "../../host-agent/src/system-ca";
 
 /**
  * 에이전트 앱 화면이 쓰는 agent-kit 데이터 함수 (설계 DESIGN-APPS.md §4 Agent ③, §6 D4).
@@ -72,7 +73,8 @@ export function appApi(ctx: AppApiContext): AppApi {
     const found = await ctx.locatePi(overrides.piCliPath);
     return {
       command: found.nodePath ?? process.execPath,
-      args: [found.cliPath, ...(overrides.piArgs ?? [])],
+      // 사내망의 회사 인증서도 믿게 한다 (host-agent/system-ca.ts)
+      args: [...systemCaArgs(found.nodePath), found.cliPath, ...(overrides.piArgs ?? [])],
       env: { ...process.env, ...found.env, ...overrides.env } as NodeJS.ProcessEnv,
     };
   };
