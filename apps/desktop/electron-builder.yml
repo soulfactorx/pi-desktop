@@ -70,6 +70,8 @@ extraResources:
 asarUnpack:
   - "**/node_modules/node-pty/**"
 npmRebuild: false
+# macOS: node-pty의 spawn-helper에 실행 권한을 준다 (없으면 내장 터미널이 posix_spawnp failed로 열리지 않는다, 이슈 #242)
+afterPack: scripts/after-pack.cjs
 
 # 자동 업데이트가 확인하는 곳. 태그 v<버전>의 릴리스에 latest*.yml과 설치 파일이 올라간다.
 publish:
