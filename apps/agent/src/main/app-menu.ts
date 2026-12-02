@@ -27,6 +27,8 @@ export interface MenuHandlers {
   openReleases: () => void;
   /** 문제 알리기 (한 앱의 Agent 작업 공간에서만. 화면은 Pi Desktop 창이 띄운다) */
   reportIssue?: (mode: "issue" | "pick") => void;
+  /** 화면 테마 창 (한 앱의 Agent 작업 공간에서만) */
+  openTheme?: () => void;
   about: () => void;
 }
 
@@ -68,6 +70,7 @@ export function appMenuTemplate(platform: NodeJS.Platform, isPackaged: boolean, 
         cmd("네트워크", "page:network", "CmdOrCtrl+8"),
         cmd("설정", "page:settings", "CmdOrCtrl+,"),
         { type: "separator" },
+        ...(h.openTheme ? [{ label: "화면 테마…", click: () => h.openTheme?.() }, { type: "separator" as const }] : []),
         { role: "resetZoom", label: "기본 크기" },
         { role: "zoomIn", label: "크게" },
         { role: "zoomOut", label: "작게" },

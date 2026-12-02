@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import type { SessionSummary } from "@pi-desktop/host-protocol/messages";
-import { layoutTree, type TreeNode, type TreeRow } from "./session-tree";
+import { groupRows, isGroup, layoutTree, type TreeItem, type TreeNode, type TreeRow } from "./session-tree";
+
+/** 줄 종류 표시 (색은 테마의 --tree-*) */
+const KIND_MARK: Record<TreeRow["kind"], { mark: string; title: string }> = {
+  user: { mark: "Q", title: "질문" },
+  assistant: { mark: "A", title: "답변" },
+  tool: { mark: "$", title: "툴 호출" },
+  meta: { mark: "⚙", title: "설정 바뀜" },
+};
 
 interface Props {
   hostId: string;
@@ -20,7 +28,9 @@ interface Props {
  * 사용자 메시지에서 "여기서 분기"를 누르면 그 질문 직전에서 새 세션으로 갈라지고, 질문은 입력창에 채워진다.
  */
 export function TreePanel({ hostId, session, disabled, onFork, onNavigate, version, onClose, onClone }: Props) {
-  const [rows, setRows] = useState<TreeRow[]>([]);
+  const [rows, setRows] = useState<TreeItem[]>([]);
+  // 펼친 묶음 (첫 줄 id)
+  const [open, setOpen] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | undefined>();
 
   const load = useCallback(async () => {
@@ -28,7 +38,7 @@ export function TreePanel({ hostId, session, disabled, onFork, onNavigate, versi
       const response = await window.piDesktop.sendCommand(hostId, session.sessionId, { type: "get_tree" });
       if (response.success !== true) throw new Error(String(response.error ?? "트리를 받지 못했습니다"));
       const data = response.data as { tree?: TreeNode[]; leafId?: string | null } | undefined;
-      setRows(layoutTree(data?.tree ?? [], data?.leafId));
+      setRows(groupRows(layoutTree(data?.tree ?? [], data?.leafId)));
       setError(undefined);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -55,6 +65,33 @@ export function TreePanel({ hostId, session, disabled, onFork, onNavigate, versi
     };
   }, [hostId, session.sessionId, load]);
 
+  const renderRow = (row: TreeRow, member = false) => (
+    <li
+      key={row.id}
+      className={`tree-row kind-${row.kind}${row.active ? " active" : ""}${row.isLeaf ? " leaf" : ""}${row.branchStart ? " branch" : ""}${member ? " member" : ""}`}
+      style={{ paddingLeft: `${8 + row.depth * 14 + (member ? 16 : 0)}px` }}
+    >
+      <span className={`tree-kind kind-${row.kind}`} title={KIND_MARK[row.kind].title}>
+        {KIND_MARK[row.kind].mark}
+      </span>
+      <span className="tree-text" title={row.text}>
+        {row.label && <span className="tree-label">{row.label}</span>}
+        {row.text}
+      </span>
+      {row.isLeaf && <span className="tree-here">현재</span>}
+      {!row.isLeaf && (row.kind === "user" || row.kind === "assistant") && (
+        <button type="button" className="tree-fork" disabled={disabled} title="이 세션 안에서 이 위치로 옮깁니다" onClick={() => onNavigate(row.id, row.text)}>
+          여기로
+        </button>
+      )}
+      {row.canFork && (
+        <button type="button" className="tree-fork" disabled={disabled} onClick={() => onFork(row.id)}>
+          여기서 분기
+        </button>
+      )}
+    </li>
+  );
+
   return (
     <aside className="tree-panel">
       <div className="tree-head">
@@ -77,35 +114,35 @@ export function TreePanel({ hostId, session, disabled, onFork, onNavigate, versi
       </p>
       {error && <p className="sidebar-error">{error}</p>}
       <ol className="tree">
-        {rows.map((row) => (
-          <li
-            key={row.id}
-            className={`tree-row ${row.kind}${row.active ? " active" : ""}${row.isLeaf ? " leaf" : ""}${row.branchStart ? " branch" : ""}`}
-            style={{ paddingLeft: `${8 + row.depth * 14}px` }}
-          >
-            <span className="tree-text" title={row.text}>
-              {row.label && <span className="tree-label">{row.label}</span>}
-              {row.text}
-            </span>
-            {row.isLeaf && <span className="tree-here">현재</span>}
-            {!row.isLeaf && (row.kind === "user" || row.kind === "assistant") && (
-              <button
-                type="button"
-                className="tree-fork"
-                disabled={disabled}
-                title="이 세션 안에서 이 위치로 옮깁니다"
-                onClick={() => onNavigate(row.id, row.text)}
-              >
-                여기로
+        {rows.flatMap((item) => {
+          if (!isGroup(item)) return [renderRow(item)];
+          const expanded = open.has(item.id);
+          const toggle = () =>
+            setOpen((prev) => {
+              const next = new Set(prev);
+              if (next.has(item.id)) next.delete(item.id);
+              else next.add(item.id);
+              return next;
+            });
+          return [
+            <li
+              key={item.id}
+              className={`tree-row kind-${item.kind} group${item.active ? " active" : ""}${item.branchStart ? " branch" : ""}`}
+              style={{ paddingLeft: `${8 + item.depth * 14}px` }}
+            >
+              <button type="button" className="tree-group-toggle" aria-expanded={expanded} onClick={toggle} title={expanded ? "접기" : "펼치기"}>
+                {expanded ? "▾" : "▸"}
               </button>
-            )}
-            {row.canFork && (
-              <button type="button" className="tree-fork" disabled={disabled} onClick={() => onFork(row.id)}>
-                여기서 분기
-              </button>
-            )}
-          </li>
-        ))}
+              <span className={`tree-kind kind-${item.kind}`} title={KIND_MARK[item.kind].title}>
+                {KIND_MARK[item.kind].mark}
+              </span>
+              <span className="tree-text" title={item.text} onClick={toggle}>
+                {item.text}
+              </span>
+            </li>,
+            ...(expanded ? item.members.map((m) => renderRow(m, true)) : []),
+          ];
+        })}
       </ol>
     </aside>
   );

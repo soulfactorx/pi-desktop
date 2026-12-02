@@ -43,6 +43,7 @@ export const WEB_MENU: WebMenuGroup[] = [
       command("resources", "리소스"),
       command("tree", "세션 트리"),
       command("activity", "활동·작업 기록"),
+      command("theme", "화면 테마…"),
     ],
   },
   {

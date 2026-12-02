@@ -42,7 +42,7 @@ body,
 body {
   background: var(--bg);
   color: var(--text);
-  font: 14px/1.55 system-ui, "Segoe UI", "Malgun Gothic", sans-serif;
+  font: var(--font-size, 14px)/1.55 system-ui, "Segoe UI", "Malgun Gothic", sans-serif;
 }
 
 button,
@@ -69,7 +69,7 @@ button:disabled {
 button.primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--accent-text, #fff);
 }
 
 button.danger {
@@ -1346,8 +1346,8 @@ button.toggled {
   color: var(--accent);
 }
 
-.tree-row.meta,
-.tree-row.tool {
+.tree-row.kind-meta,
+.tree-row.kind-tool {
   font-size: 12px;
 }
 
@@ -1651,7 +1651,7 @@ button.toggled {
   padding: 0 6px;
   border-radius: 8px;
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-text, #fff);
 }
 
 .activity-button.needs-input .activity-count {
@@ -3332,7 +3332,7 @@ details > summary.settings-section {
 }
 .quote-ask:hover {
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-text, #fff);
 }
 
 /* 이미지 크게 보기 (ImageLightbox) */
@@ -3439,4 +3439,56 @@ img.zoomable {
     height: 48px;
     font-size: 26px;
   }
+}
+
+/* ── 화면 테마 (desktop/src/renderer/theme.ts) ─────────────
+   테마가 입히는 변수로 대화·툴 카드·터미널 출력을 나눠 칠한다. 변수가 없으면 지금까지의 색과 같다. */
+.chat {
+  gap: var(--chat-gap, 10px);
+}
+
+.msg.user {
+  color: var(--user-text, var(--text));
+}
+
+.msg.assistant {
+  background: var(--assistant-bg, transparent);
+  padding: var(--assistant-pad, 0);
+  border-radius: 8px;
+}
+
+.tool {
+  background: var(--tool-bg, var(--panel));
+  border-color: var(--tool-border, var(--border));
+  border-left: 3px solid var(--tool-accent, var(--tool-border, var(--border)));
+}
+
+.tool.shell {
+  border-left-color: var(--shell-accent, var(--tool-accent, var(--border)));
+}
+
+.tool-head-row {
+  background: var(--tool-head-bg, transparent);
+}
+
+.tool-body pre,
+.tool-section pre,
+.shell-output {
+  font-size: var(--code-font-size, 12px);
+}
+
+.shell-output {
+  background: var(--shell-bg, var(--bg));
+  color: var(--shell-text, var(--text));
+}
+
+/* 테마에서 다크·라이트를 정하면 코드 색도 그에 맞춘다 (시스템 설정보다 앞선다) */
+:root[data-theme="dark"] .code-body .shiki,
+:root[data-theme="dark"] .code-body .shiki span {
+  color: var(--shiki-dark);
+}
+
+:root[data-theme="light"] .code-body .shiki,
+:root[data-theme="light"] .code-body .shiki span {
+  color: var(--shiki-light);
 }

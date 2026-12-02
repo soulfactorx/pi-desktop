@@ -263,7 +263,11 @@ let updaterRef: Updater | undefined;
  * mode "pick"은 화면에서 지점을 가리켜 고르는 것부터 시작한다. 창이 없으면 열고, 화면이 뜬 뒤에 보낸다
  */
 function openReport(workspace: WorkspaceId, mode: "issue" | "pick"): void {
-  const command = `report-${mode}:${workspace}`;
+  openMainCommand(`report-${mode}:${workspace}`);
+}
+
+/** Pi Desktop 창(Shell)에 메뉴 명령을 보낸다. 창이 없으면 열고, 화면이 뜬 뒤에 보낸다 (문제 알리기·화면 테마) */
+function openMainCommand(command: string): void {
   if (revealWindow(mainWindow)) {
     sendToRenderer(IpcChannels.menuCommand, command);
     return;
@@ -287,6 +291,8 @@ function mateMenuTemplate(about: () => void): MenuItemConstructorOptions[] {
         { role: "zoomOut" },
         { type: "separator" },
         { role: "togglefullscreen" },
+        { type: "separator" },
+        { label: "화면 테마…", click: () => openMainCommand("theme") },
       ],
     },
     {
@@ -320,6 +326,7 @@ function setAppMenu(target?: { id: PluginWorkspaceId; win: BrowserWindow }): voi
           checkForUpdates: () => void updaterRef?.check(true),
           openReleases: () => void updaterRef?.openRelease(),
           reportIssue: (mode) => openReport("agent", mode),
+          openTheme: () => openMainCommand("theme"),
           about,
         })
       : current === "mate"

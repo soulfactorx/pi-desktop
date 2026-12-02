@@ -1,5 +1,6 @@
 import { describe as suite, expect, it } from "vitest";
 import { describe, layoutTree, type TreeNode } from "../../src/renderer/session-tree";
+import { groupRows, isGroup, type TreeRow } from "../../src/renderer/session-tree";
 
 let clock = 0;
 /** 트리 노드를 만든다. 시간 순서는 만든 순서. */
@@ -85,5 +86,48 @@ suite("describe", () => {
     expect(describe({ type: "thinking_level_change", thinkingLevel: "high" })?.text).toBe("thinking → high");
     expect(describe({ type: "compaction" })?.kind).toBe("meta");
     expect(describe({ type: "custom" })).toBeUndefined();
+  });
+});
+
+suite("groupRows (반복되는 툴 호출 접기)", () => {
+  const row = (id: string, kind: TreeRow["kind"], text: string, extra: Partial<TreeRow> = {}): TreeRow => ({
+    id,
+    depth: 0,
+    kind,
+    text,
+    active: true,
+    isLeaf: false,
+    branchStart: false,
+    canFork: kind === "user",
+    ...extra,
+  });
+
+  it("이어지는 툴 호출을 한 줄로 접고 툴마다 횟수를 센다", () => {
+    const items = groupRows([
+      row("u", "user", "고쳐 줘"),
+      row("t1", "tool", "툴 호출: bash"),
+      row("t2", "tool", "툴 호출: bash, read"),
+      row("t3", "tool", "! ls"),
+      row("a", "assistant", "다 했습니다"),
+    ]);
+    expect(items.map((i) => i.text)).toEqual(["고쳐 줘", "툴 호출 3번 · bash ×2, read, !", "다 했습니다"]);
+    const group = items[1]!;
+    expect(isGroup(group) && group.members.map((m) => m.id)).toEqual(["t1", "t2", "t3"]);
+    expect(group.canFork).toBe(false);
+  });
+
+  it("같은 설정 바뀜만 접고, 현재 위치·갈래 시작·라벨·깊이가 다른 줄은 접지 않는다", () => {
+    const items = groupRows([
+      row("m1", "meta", "thinking → medium"),
+      row("m2", "meta", "thinking → medium"),
+      row("m3", "meta", "모델 → a/b"),
+      row("t1", "tool", "툴 호출: bash"),
+      row("t2", "tool", "툴 호출: bash", { isLeaf: true }),
+      row("t3", "tool", "툴 호출: bash", { depth: 1, branchStart: true }),
+      row("t4", "tool", "툴 호출: bash", { depth: 1 }),
+      row("t5", "tool", "툴 호출: bash", { depth: 1, label: "여기" }),
+    ]);
+    expect(items.map((i) => (isGroup(i) ? `[${i.members.map((m) => m.id).join(",")}]` : i.id))).toEqual(["[m1,m2]", "m3", "t1", "t2", "[t3,t4]", "t5"]);
+    expect(items[0]!.text).toBe("thinking → medium ×2");
   });
 });

@@ -154,3 +154,61 @@ function snippet(text: string): string {
   const max = rnum("app.treeSnippetChars");
   return flat.length > max ? `${flat.slice(0, max)}…` : flat;
 }
+
+/** 접어 보이는 줄: 이어지는 툴 호출(또는 같은 설정 바뀜) 여럿을 한 줄로 */
+export interface TreeGroupRow extends TreeRow {
+  /** 접힌 줄들 (펼치면 이것을 그린다) */
+  members: TreeRow[];
+}
+
+export type TreeItem = TreeRow | TreeGroupRow;
+
+export function isGroup(item: TreeItem): item is TreeGroupRow {
+  return Array.isArray((item as TreeGroupRow).members);
+}
+
+/** 툴 호출 줄에서 툴 이름들 ("툴 호출: bash, read" → [bash, read], "! ls" → [!]) */
+function toolsOf(row: TreeRow): string[] {
+  if (row.text.startsWith("! ")) return ["!"];
+  const m = /^툴 호출: (.+)$/.exec(row.text);
+  return m ? m[1]!.split(",").map((s) => s.trim()).filter(Boolean) : [];
+}
+
+/**
+ * 갈래 없이 이어지는 툴 호출 줄과, 같은 글의 설정 바뀜 줄을 한 줄로 접는다 (긴 작업에서 "툴 호출: bash"가 수십 줄 반복된다).
+ * 현재 위치·라벨이 붙은 줄·갈래의 시작은 접지 않는다. 두 줄 이상일 때만 접는다.
+ */
+export function groupRows(rows: TreeRow[]): TreeItem[] {
+  const out: TreeItem[] = [];
+  let i = 0;
+  const groupable = (row: TreeRow) => (row.kind === "tool" || row.kind === "meta") && !row.isLeaf && !row.label;
+  while (i < rows.length) {
+    const first = rows[i]!;
+    let j = i + 1;
+    if (groupable(first)) {
+      while (j < rows.length) {
+        const next = rows[j]!;
+        if (!groupable(next) || next.branchStart || next.depth !== first.depth || next.active !== first.active || next.kind !== first.kind) break;
+        if (first.kind === "meta" && next.text !== first.text) break;
+        j++;
+      }
+    }
+    const run = rows.slice(i, j);
+    if (run.length < 2) {
+      out.push(first);
+      i++;
+      continue;
+    }
+    let text: string;
+    if (first.kind === "meta") text = `${first.text} ×${run.length}`;
+    else {
+      const counts = new Map<string, number>();
+      for (const row of run) for (const name of toolsOf(row)) counts.set(name, (counts.get(name) ?? 0) + 1);
+      const names = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([name, n]) => (n > 1 ? `${name} ×${n}` : name));
+      text = `툴 호출 ${run.length}번 · ${names.join(", ")}`;
+    }
+    out.push({ ...first, id: `group:${first.id}`, text, members: run, canFork: false });
+    i = j;
+  }
+  return out;
+}
