@@ -84,6 +84,8 @@ export function appMenuTemplate(platform: NodeJS.Platform, actions: MenuActions)
         item("tree", "세션 트리"),
         item("activity", "활동·작업 기록"),
         { type: "separator" },
+        item("theme", "화면 테마…"),
+        { type: "separator" },
         { role: "zoomIn", label: "크게" },
         { role: "zoomOut", label: "작게" },
         { role: "resetZoom", label: "원래 크기" },

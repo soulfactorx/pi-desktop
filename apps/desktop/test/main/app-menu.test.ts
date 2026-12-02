@@ -6,7 +6,7 @@ const noop = { command: () => {}, openUrl: () => {}, about: () => {} };
 
 /** 메뉴 명령 id를 어디서 처리하는지 (App.tsx, Workspace.tsx의 menuRef, 명령 팔레트 id) */
 const HANDLED = {
-  app: ["tab-new", "tab-close", "app-update", "activity", "report-issue", "report-pick"],
+  app: ["tab-new", "tab-close", "app-update", "activity", "report-issue", "report-pick", "theme"],
   workspaceSpecial: ["palette", "folder-pick", "new-folder", "pi-providers", "pi-settings", "model", "thinking"],
   palette: [
     "session-new-here",

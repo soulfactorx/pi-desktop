@@ -42,7 +42,7 @@ body,
 body {
   background: var(--bg);
   color: var(--text);
-  font: 14px/1.55 system-ui, "Segoe UI", "Malgun Gothic", sans-serif;
+  font: var(--font-size, 14px)/1.55 system-ui, "Segoe UI", "Malgun Gothic", sans-serif;
 }
 
 button,
@@ -69,7 +69,7 @@ button:disabled {
 button.primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--accent-text, #fff);
 }
 
 button.danger {
@@ -1671,13 +1671,58 @@ button.toggled {
   color: var(--text);
 }
 
-.tree-row.user .tree-text::before {
-  content: "› ";
-  color: var(--accent);
+/* 줄 종류 표시 (Q 질문 · A 답변 · $ 툴 호출 · ⚙ 설정). 색은 테마가 정한다 */
+.tree-kind {
+  flex-shrink: 0;
+  width: 16px;
+  text-align: center;
+  font: 600 11px/1 ui-monospace, Consolas, monospace;
 }
 
-.tree-row.meta,
-.tree-row.tool {
+.tree-kind.kind-user {
+  color: var(--tree-user, var(--accent));
+}
+
+.tree-kind.kind-assistant {
+  color: var(--tree-assistant, var(--muted));
+}
+
+.tree-kind.kind-tool {
+  color: var(--tree-tool, var(--muted));
+}
+
+.tree-kind.kind-meta {
+  color: var(--tree-meta, var(--muted));
+}
+
+.tree-row.kind-user {
+  color: var(--text);
+}
+
+.tree-row.kind-user:not(.active) {
+  opacity: 0.85;
+}
+
+.tree-group-toggle {
+  flex-shrink: 0;
+  border: 0;
+  background: transparent;
+  padding: 0 2px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.tree-row.group .tree-text {
+  cursor: pointer;
+  font-style: italic;
+}
+
+.tree-row.member {
+  font-size: 12px;
+}
+
+.tree-row.kind-meta,
+.tree-row.kind-tool {
   font-size: 12px;
 }
 
@@ -2015,7 +2060,7 @@ button .spinner {
   padding: 0 6px;
   border-radius: 8px;
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-text, #fff);
 }
 
 .activity-button.needs-input .activity-count {
@@ -2650,7 +2695,7 @@ button .spinner {
 .terminal-keys button.on {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--accent-text, #fff);
 }
 
 /* 터미널 오른쪽 클릭 메뉴 */
@@ -4456,7 +4501,7 @@ details > summary.settings-section {
 }
 .quote-ask:hover {
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-text, #fff);
 }
 
 /* 이미지 크게 보기 (ImageLightbox) */
@@ -4662,7 +4707,7 @@ img.zoomable {
 
 .report-toggle button.on {
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-text, #fff);
 }
 
 .report-inline {
@@ -4787,4 +4832,196 @@ img.zoomable {
 .move-row .modal-input {
   flex: 1;
   margin: 4px 0;
+}
+
+/* ── 화면 테마 (desktop/src/renderer/theme.ts) ─────────────
+   테마가 입히는 변수로 대화·툴 카드·터미널 출력을 나눠 칠한다. 변수가 없으면 지금까지의 색과 같다. */
+.chat {
+  gap: var(--chat-gap, 10px);
+}
+
+.msg.user {
+  color: var(--user-text, var(--text));
+}
+
+.msg.assistant {
+  background: var(--assistant-bg, transparent);
+  padding: var(--assistant-pad, 0);
+  border-radius: 8px;
+}
+
+.tool {
+  background: var(--tool-bg, var(--panel));
+  border-color: var(--tool-border, var(--border));
+  border-left: 3px solid var(--tool-accent, var(--tool-border, var(--border)));
+}
+
+.tool.shell {
+  border-left-color: var(--shell-accent, var(--tool-accent, var(--border)));
+}
+
+.tool-head-row {
+  background: var(--tool-head-bg, transparent);
+}
+
+.tool-body pre,
+.tool-section pre,
+.shell-output {
+  font-size: var(--code-font-size, 12px);
+}
+
+.shell-output {
+  background: var(--shell-bg, var(--bg));
+  color: var(--shell-text, var(--text));
+}
+
+/* 테마에서 다크·라이트를 정하면 코드 색도 그에 맞춘다 (시스템 설정보다 앞선다) */
+:root[data-theme="dark"] .code-body .shiki,
+:root[data-theme="dark"] .code-body .shiki span {
+  color: var(--shiki-dark);
+}
+
+:root[data-theme="light"] .code-body .shiki,
+:root[data-theme="light"] .code-body .shiki span {
+  color: var(--shiki-light);
+}
+
+/* ── 화면 테마 창 (ThemeDialog.tsx) ─────────────────────── */
+.theme-dialog {
+  width: min(760px, calc(100vw - 32px));
+}
+
+.theme-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 8px 0;
+}
+
+.theme-label {
+  min-width: 110px;
+  color: var(--muted);
+}
+
+.theme-row input[type="range"] {
+  flex: 1;
+  min-width: 140px;
+  max-width: 320px;
+}
+
+.theme-value {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.theme-presets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.theme-preset {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding: 6px;
+  text-align: left;
+  border: 2px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+.theme-preset.on {
+  border-color: var(--accent);
+}
+
+.theme-preset-desc {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.theme-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px;
+  border: 1px solid;
+  border-radius: 6px;
+  font-size: 10px;
+  line-height: 1.3;
+}
+
+.theme-preview-user {
+  align-self: flex-end;
+  padding: 1px 6px;
+  border-radius: 6px;
+}
+
+.theme-preview-text {
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+
+.theme-preview-tool {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid;
+  border-left-width: 3px;
+  border-radius: 4px;
+  overflow: hidden;
+  font-family: ui-monospace, Consolas, monospace;
+}
+
+.theme-preview-tool > span {
+  padding: 1px 4px;
+}
+
+.theme-colors {
+  margin: 8px 0;
+}
+
+.theme-colors summary {
+  cursor: pointer;
+}
+
+.theme-group {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 4px 12px;
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.theme-group legend {
+  padding: 0 4px;
+  color: var(--muted);
+}
+
+.theme-color {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.theme-color input[type="color"] {
+  width: 32px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: transparent;
+}
+
+.theme-color.changed span {
+  font-weight: 600;
+}
+
+.theme-share {
+  font: 12px/1.4 ui-monospace, Consolas, monospace;
 }

@@ -4,6 +4,8 @@ import { App } from "./App";
 import { isWebClient } from "./clipboard-images";
 import { UpdateStrip, useUpdateState } from "./UpdateBadge";
 import { ReportLayer } from "./ReportLayer";
+import { ThemeDialog } from "./ThemeDialog";
+import { postThemeTo, THEME_EVENT, THEME_OPEN_EVENT } from "./theme";
 
 /**
  * 웹에서는 Agent·Mate가 같은 서버의 /agent/·/mate/ 아래에 있다 (한 포트, pi-web start). 지금 연 주소에 붙여 연다
@@ -35,6 +37,19 @@ export function Shell() {
   const [opened, setOpened] = useState<Record<string, boolean>>({});
   // 앱 업데이트 상태: Pi 작업 공간은 탭 바의 배지로, Agent·Mate 작업 공간은 위쪽 띠로 보인다
   const update = useUpdateState();
+  // 화면 테마 창 (보기 → 화면 테마…)
+  const [themeOpen, setThemeOpen] = useState(false);
+  useEffect(() => {
+    const open = () => setThemeOpen(true);
+    // 테마가 바뀌면 작업 공간 화면(iframe)에도 보낸다
+    const changed = () => document.querySelectorAll<HTMLIFrameElement>("iframe.space-frame").forEach((f) => f.contentWindow && postThemeTo(f.contentWindow));
+    window.addEventListener(THEME_OPEN_EVENT, open);
+    window.addEventListener(THEME_EVENT, changed);
+    return () => {
+      window.removeEventListener(THEME_OPEN_EVENT, open);
+      window.removeEventListener(THEME_EVENT, changed);
+    };
+  }, []);
 
   const refresh = useCallback(() => {
     window.piDesktop.workspacesState().then(setState, () => setState(undefined));
@@ -117,11 +132,16 @@ export function Shell() {
               data-workspace={p.id}
               title={p.name}
               src={frameUrl(p.url!)}
-              onLoad={() => void window.piDesktop.workspaceReady(p.id).catch(() => undefined)}
+              onLoad={(e) => {
+                void window.piDesktop.workspaceReady(p.id).catch(() => undefined);
+                const win = e.currentTarget.contentWindow;
+                if (win) postThemeTo(win);
+              }}
             />
           </div>
         ))}
       <ReportLayer active={active} />
+      {themeOpen && <ThemeDialog onClose={() => setThemeOpen(false)} />}
     </div>
   );
 }
