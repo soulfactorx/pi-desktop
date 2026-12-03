@@ -1204,3 +1204,9 @@ button.danger {
     padding-right: 60px;
   }
 }
+
+/* MCP 설정이 Pi에서 실패할 수 있을 때의 안내 (pi-isolation commandWarning) */
+.mcp-warning {
+  color: var(--warn, #b26a00);
+  overflow-wrap: anywhere;
+}

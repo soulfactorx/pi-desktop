@@ -59,4 +59,18 @@ describe("MCP 설정 (mcp.json)", () => {
     expect(WEB_SEARCH_PRESETS.every((p) => validServerName(p.name))).toBe(true);
     expect(validServerName("a b")).toBe(false);
   });
+
+  it("command에 인자를 붙여 쓰면 나눠 쓰라고 알린다 (Pi 1.8.0부터 Windows에서도 실패)", () => {
+    const views = serverViews({
+      mcpServers: {
+        joined: { command: "npx -y tavily-mcp" },
+        split: { command: "npx", args: ["-y", "tavily-mcp"] },
+        spacedPath: { command: "C:\\Program Files\\nodejs\\node.exe" },
+        web: { url: "https://mcp.example.com/mcp" },
+      },
+    });
+    expect(views[0]!.warning).toContain('"command": "npx", "args": ["-y","tavily-mcp"]');
+    expect(views.slice(1).map((v) => v.warning)).toEqual([undefined, undefined, undefined]);
+  });
 });
+
