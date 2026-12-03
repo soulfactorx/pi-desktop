@@ -36,6 +36,7 @@ import { useSession } from "./use-session";
 import { ExtensionDialog, StatusLine, Toasts, Widgets } from "./ExtensionUi";
 import { FolderBrowser } from "./FolderBrowser";
 import { SessionExportDialog, SessionImportDialog } from "./SessionMoveDialog";
+import { openChatFind } from "./chat-find";
 import { OPEN_SESSION_COMMAND } from "./web-menu";
 import { NewFolderDialog } from "./NewFolderDialog";
 import logoUrl from "../../build/icon.svg?url";
@@ -913,6 +914,10 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
       case "palette":
         void openPalette();
         return;
+      // 대화에서 찾기 (Ctrl+F, ChatFind.tsx)
+      case "find":
+        openChatFind();
+        return;
       case "folder-pick":
         if (osPicker) void guard(async () => {
           const picked = await window.piDesktop.pickDirectory();
@@ -1375,8 +1380,15 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
           disabled={!connected || Boolean(lost) || busy || readOnly}
           onModel={(provider, id) => void guard(() => sessionInfo.setModel(provider, id))}
           onThinking={(level) => void guard(() => sessionInfo.setThinkingLevel(level))}
-          onCompact={() => void guard(sessionInfo.compact)}
+          hostId={hostId}
+          sessionId={session.sessionId}
+          cwd={session.cwd}
+          onCompact={(instructions) => void guard(() => sessionInfo.compact(instructions))}
           onAutoCompaction={(enabled) => void guard(() => sessionInfo.setAutoCompaction(enabled))}
+          onOpenSettings={() => {
+            setPiManagerTab("settings");
+            setPiManagerOpen(true);
+          }}
           treeOpen={treeOpen}
           onToggleTree={() => setTreeOpen((open) => !open)}
         />
