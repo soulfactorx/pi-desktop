@@ -15,6 +15,9 @@ export interface ModelInfo {
 
 /** get_session_stats 응답 중 화면에 쓰는 부분 */
 export interface SessionStats {
+  userMessages?: number;
+  assistantMessages?: number;
+  toolCalls?: number;
   tokens?: { input: number; output: number; cacheRead: number; cacheWrite: number; total: number };
   cost?: number;
   /** 컴팩션 직후에는 tokens·percent가 null이다 */
@@ -119,9 +122,9 @@ export function useSessionInfo(hostId: string, session: SessionSummary | undefin
    * 수동 컴팩션. 성공·실패·중단은 Pi가 compaction_start/end 이벤트로 알리고 대화 안 안내로 보여주므로,
    * 명령 실패를 다시 예외로 올려 같은 내용을 두 번 보여주지 않는다.
    */
-  const compact = useCallback(async () => {
+  const compact = useCallback(async (instructions?: string) => {
     try {
-      await command({ type: "compact" });
+      await command({ type: "compact", ...(instructions ? { customInstructions: instructions } : {}) });
     } catch {
       // compaction_end 안내로 이미 표시됨
     }

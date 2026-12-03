@@ -80,6 +80,7 @@ export function appMenuTemplate(platform: NodeJS.Platform, actions: MenuActions)
       label: "보기",
       submenu: [
         item("palette", "명령 팔레트", `${mod}+K`),
+        item("find", "대화에서 찾기", `${mod}+F`),
         item("resources", "리소스"),
         item("tree", "세션 트리"),
         item("activity", "활동·작업 기록"),

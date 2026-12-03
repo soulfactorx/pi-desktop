@@ -202,17 +202,43 @@ function SettingsForm({ hostId, target }: { hostId: string; target: SettingsTarg
 
   return (
     <div className="settings-form">
-      <div className="settings-copy-head">
-        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="설정 찾기 (이름·설명)" spellCheck={false} />
-        <span className="spacer" />
-        {changes.length > 0 && (
-          <button type="button" disabled={busy} onClick={() => setEdits(new Map())}>
-            되돌리기
-          </button>
-        )}
-        <button type="button" className="primary" disabled={busy || changes.length === 0 || invalid.length > 0} onClick={() => setPreview(true)}>
-          {changes.length > 0 ? `바뀐 것 ${changes.length}개 저장…` : "바뀐 것 없음"}
-        </button>
+      {/* 찾기와 저장은 늘 위에 붙어 있다 (이슈 #246: 찾기 칸이 작고 저장 단추가 멀리 떨어져 어색했다) */}
+      <div className="settings-toolbar">
+        <div className="settings-search">
+          <span className="settings-search-icon" aria-hidden="true">
+            ⌕
+          </span>
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => e.key === "Escape" && setQuery("")}
+            placeholder="설정 찾기 — 이름이나 설명 (예: compaction, retry, 모델)"
+            aria-label="설정 찾기"
+            spellCheck={false}
+          />
+          {query && (
+            <>
+              <span className="settings-search-count">{common.length + rest.length}개</span>
+              <button type="button" className="settings-search-clear" aria-label="찾기 지우기" title="지우기 (Esc)" onClick={() => setQuery("")}>
+                ✕
+              </button>
+            </>
+          )}
+        </div>
+        <div className="settings-save">
+          {changes.length > 0 ? (
+            <>
+              <button type="button" disabled={busy} onClick={() => setEdits(new Map())}>
+                되돌리기
+              </button>
+              <button type="button" className="primary" disabled={busy || invalid.length > 0} onClick={() => setPreview(true)}>
+                바뀐 것 {changes.length}개 저장…
+              </button>
+            </>
+          ) : (
+            <span className="settings-saved">바뀐 것 없음</span>
+          )}
+        </div>
       </div>
       <p className="muted">
         {target?.scope === "project"
