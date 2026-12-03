@@ -1,6 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import { validServerName, type McpPreset, type McpServerView } from "./mcp-presets";
+import { commandWarning, validServerName, type McpPreset, type McpServerView } from "./mcp-presets";
 
 /**
  * 앱 홈의 MCP 설정(`<앱 홈>/mcp.json`, Pi와 같은 형식)을 읽고 고친다 (Agent·Mate). 모르는 칸과 다른 서버는 그대로 둔다.
@@ -21,6 +21,7 @@ export function serverViews(file: McpFile): McpServerView[] {
     const url = typeof entry.url === "string" ? entry.url : undefined;
     const command = typeof entry.command === "string" ? entry.command : "";
     const args = Array.isArray(entry.args) ? entry.args.map(String) : [];
+    const warning = url ? undefined : commandWarning(command, args);
     return {
       name,
       kind: url ? "url" : "command",
@@ -28,6 +29,7 @@ export function serverViews(file: McpFile): McpServerView[] {
       enabled: entry.enabled !== false,
       ...(typeof entry.description === "string" ? { description: entry.description } : {}),
       hasSecrets: Boolean(entry.env || entry.headers),
+      ...(warning ? { warning } : {}),
     };
   });
 }

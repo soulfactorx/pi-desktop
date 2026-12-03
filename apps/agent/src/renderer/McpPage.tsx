@@ -123,6 +123,7 @@ export function McpPage({ onError }: { onError: (message: string) => void }) {
                       {s.target}
                     </div>
                     {s.description && <div className="muted small-text">{s.description}</div>}
+                    {s.warning && <div className="small-text mcp-warning">⚠ {s.warning}</div>}
                   </div>
                   <button className="small" onClick={() => mcp.remove(s.name)}>
                     빼기

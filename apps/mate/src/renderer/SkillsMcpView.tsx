@@ -180,6 +180,7 @@ export function SkillsMcpView({ act }: { act: Act }) {
               </span>
             </div>
             {s.description && <div className="muted small-text">{s.description}</div>}
+            {s.warning && <div className="small-text mcp-warning">⚠ {s.warning}</div>}
           </li>
         ))}
       </ul>
