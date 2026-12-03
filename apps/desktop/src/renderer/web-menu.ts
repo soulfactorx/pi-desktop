@@ -40,6 +40,7 @@ export const WEB_MENU: WebMenuGroup[] = [
     label: "보기",
     items: [
       command("palette", "명령 팔레트", "Ctrl+K"),
+      command("find", "대화에서 찾기", "Ctrl+F"),
       command("resources", "리소스"),
       command("tree", "세션 트리"),
       command("activity", "활동·작업 기록"),

@@ -3492,3 +3492,59 @@ img.zoomable {
 :root[data-theme="light"] .code-body .shiki span {
   color: var(--shiki-light);
 }
+
+/* ── 대화에서 찾기 (ChatFind.tsx, Ctrl+F) ─────────────────── */
+.chat-find {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  align-self: flex-end;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: -4px;
+  padding: 4px 6px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 25%);
+}
+
+.chat-find input {
+  width: min(260px, 50vw);
+  padding: 3px 8px;
+}
+
+.chat-find button {
+  min-width: 28px;
+  padding: 2px 6px;
+  font-size: 12px;
+}
+
+.chat-find button.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text, #fff);
+}
+
+.chat-find-count {
+  min-width: 44px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.chat-find-count.none {
+  color: var(--bad);
+}
+
+::highlight(pi-find) {
+  background-color: color-mix(in srgb, var(--warn) 45%, transparent);
+  color: inherit;
+}
+
+::highlight(pi-find-current) {
+  background-color: var(--warn);
+  color: #000;
+}

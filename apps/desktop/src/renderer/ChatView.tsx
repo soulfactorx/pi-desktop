@@ -8,6 +8,7 @@ import { ChatNavigator } from "./ChatNavigator";
 import { QuoteAsk } from "./QuoteAsk";
 import { useLightbox, type LightboxImage } from "./ImageLightbox";
 import { workingStatus } from "./working-status";
+import { ChatFind } from "./ChatFind";
 
 /** 대화 목록. 새 내용이 오면 사용자가 위로 스크롤해 둔 경우가 아니면 맨 아래로 따라간다. */
 export function ChatView({
@@ -44,6 +45,7 @@ export function ChatView({
         stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
       }}
     >
+      <ChatFind scroller={scroller} version={items} />
       {items.length === 0 && <p className="empty">세션을 열고 메시지를 보내 보세요.</p>}
       {items.map((item) => (
         <Item

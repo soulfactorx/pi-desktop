@@ -1084,6 +1084,191 @@ button.small {
   color: var(--muted);
 }
 
+/* 컨텍스트 묶음: 사용량(누르면 자세히) + 지금 압축 + 자동 압축 */
+.context-group {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px 2px 2px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+
+button.usage {
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+button.usage:hover,
+button.usage.open {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--text);
+}
+
+.usage-caret {
+  font-size: 10px;
+}
+
+.usage-track {
+  position: relative;
+}
+
+/* 자동 압축이 시작되는 곳 */
+.usage-marker {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  background: var(--text);
+  opacity: 0.55;
+}
+
+button.compact-now {
+  padding: 3px 9px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.auto-compact-at {
+  margin-left: 3px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+
+.context-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  width: min(440px, calc(100vw - 24px));
+  max-height: min(78vh, 680px);
+  overflow: auto;
+  padding: 12px 14px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 12px 36px rgb(0 0 0 / 35%);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.context-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.context-bar {
+  position: relative;
+  display: flex;
+  height: 10px;
+  margin: 8px 0;
+  border-radius: 5px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.context-bar > span:not(.context-marker) {
+  display: block;
+  height: 100%;
+}
+
+.context-marker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--text);
+}
+
+.context-parts {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.context-parts td {
+  padding: 2px 0;
+}
+
+.context-parts td:nth-child(2),
+.context-parts td:nth-child(3) {
+  text-align: right;
+  color: var(--muted);
+  width: 70px;
+}
+
+.context-free td {
+  color: var(--muted);
+}
+
+.context-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 2px;
+  border: 1px solid var(--border);
+  vertical-align: -1px;
+}
+
+.context-note {
+  margin: 6px 0 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.context-section {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.context-section h4 {
+  margin: 0 0 4px;
+  font-size: 13px;
+}
+
+.context-section p {
+  margin: 4px 0;
+  line-height: 1.5;
+}
+
+.context-on {
+  color: var(--ok);
+  font-weight: 400;
+}
+
+.context-off {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.context-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.context-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--muted);
+}
+
 .usage-track {
   width: 90px;
   height: 6px;
@@ -5024,4 +5209,138 @@ img.zoomable {
 
 .theme-share {
   font: 12px/1.4 ui-monospace, Consolas, monospace;
+}
+
+/* ── 대화에서 찾기 (ChatFind.tsx, Ctrl+F) ─────────────────── */
+.chat-find {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  align-self: flex-end;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: -4px;
+  padding: 4px 6px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 25%);
+}
+
+.chat-find input {
+  width: min(260px, 50vw);
+  padding: 3px 8px;
+}
+
+.chat-find button {
+  min-width: 28px;
+  padding: 2px 6px;
+  font-size: 12px;
+}
+
+.chat-find button.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text, #fff);
+}
+
+.chat-find-count {
+  min-width: 44px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.chat-find-count.none {
+  color: var(--bad);
+}
+
+::highlight(pi-find) {
+  background-color: color-mix(in srgb, var(--warn) 45%, transparent);
+  color: inherit;
+}
+
+::highlight(pi-find-current) {
+  background-color: var(--warn);
+  color: #000;
+}
+
+.report-menu-key {
+  float: right;
+  margin-left: 16px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+/* ── Pi 관리 → 설정: 찾기·저장 막대 (이슈 #246) ─────────── */
+.settings-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 8px 0;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+
+.settings-search {
+  flex: 1 1 280px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.settings-search:focus-within {
+  border-color: var(--accent);
+}
+
+.settings-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  padding: 6px 0;
+}
+
+.settings-search-icon {
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.settings-search-count {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.settings-search-clear {
+  border: 0;
+  background: transparent;
+  padding: 0 4px;
+  color: var(--muted);
+}
+
+.settings-save {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.settings-saved {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
 }

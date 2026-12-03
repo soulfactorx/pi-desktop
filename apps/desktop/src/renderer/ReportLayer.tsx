@@ -11,6 +11,7 @@ import {
   type ReportTarget,
   type ReportWorkspace,
 } from "../shared/report";
+import { openChatFind } from "./chat-find";
 import {
   addClientError,
   captureErrors,
@@ -301,6 +302,18 @@ export function ReportLayer({ active }: { active: ReportWorkspace }) {
                   }}
                 >
                   복사
+                </button>
+              )}
+              {menu.target.workspace === "pi" && /\bdiv\.chat\b/.test(menu.target.path) && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenu(undefined);
+                    openChatFind(menu.selection.trim() && !menu.selection.includes("\n") ? menu.selection.trim() : undefined);
+                  }}
+                >
+                  대화에서 찾기… <span className="report-menu-key">Ctrl+F</span>
                 </button>
               )}
               <button type="button" role="menuitem" onClick={() => void open("bug", menu.target.workspace, menu.target)}>
