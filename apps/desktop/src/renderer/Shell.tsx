@@ -5,6 +5,7 @@ import { isWebClient } from "./clipboard-images";
 import { UpdateStrip, useUpdateState } from "./UpdateBadge";
 import { ReportLayer } from "./ReportLayer";
 import { ThemeDialog } from "./ThemeDialog";
+import { RemoteWebDialog, REMOTE_WEB_OPEN_EVENT } from "./RemoteWebDialog";
 import { postThemeTo, THEME_EVENT, THEME_OPEN_EVENT } from "./theme";
 
 /**
@@ -39,14 +40,19 @@ export function Shell() {
   const update = useUpdateState();
   // 화면 테마 창 (보기 → 화면 테마…)
   const [themeOpen, setThemeOpen] = useState(false);
+  // 원격 접속 창 (보기 → 원격 접속 (브라우저)…)
+  const [remoteWebOpen, setRemoteWebOpen] = useState(false);
   useEffect(() => {
     const open = () => setThemeOpen(true);
+    const openRemote = () => setRemoteWebOpen(true);
     // 테마가 바뀌면 작업 공간 화면(iframe)에도 보낸다
     const changed = () => document.querySelectorAll<HTMLIFrameElement>("iframe.space-frame").forEach((f) => f.contentWindow && postThemeTo(f.contentWindow));
     window.addEventListener(THEME_OPEN_EVENT, open);
+    window.addEventListener(REMOTE_WEB_OPEN_EVENT, openRemote);
     window.addEventListener(THEME_EVENT, changed);
     return () => {
       window.removeEventListener(THEME_OPEN_EVENT, open);
+      window.removeEventListener(REMOTE_WEB_OPEN_EVENT, openRemote);
       window.removeEventListener(THEME_EVENT, changed);
     };
   }, []);
@@ -142,6 +148,7 @@ export function Shell() {
         ))}
       <ReportLayer active={active} />
       {themeOpen && <ThemeDialog onClose={() => setThemeOpen(false)} />}
+      {remoteWebOpen && <RemoteWebDialog onClose={() => setRemoteWebOpen(false)} />}
     </div>
   );
 }

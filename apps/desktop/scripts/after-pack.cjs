@@ -17,9 +17,10 @@ exports.default = async function afterPack(context) {
   if (context.electronPlatformName !== "darwin") return;
   const app = readdirSync(context.appOutDir).find((name) => name.endsWith(".app"));
   if (!app) return;
-  const unpacked = join(context.appOutDir, app, "Contents", "Resources", "app.asar.unpacked");
-  if (!existsSync(unpacked)) return;
-  const helpers = walk(unpacked, []);
+  const resources = join(context.appOutDir, app, "Contents", "Resources");
+  // 앱 안의 node-pty와 원격 웹 서버가 쓰는 사본 (pi-web/node_modules, DESIGN.md §5.12)
+  const roots = [join(resources, "app.asar.unpacked"), join(resources, "pi-web", "node_modules")].filter((dir) => existsSync(dir));
+  const helpers = roots.flatMap((dir) => walk(dir, []));
   for (const file of helpers) chmodSync(file, statSync(file).mode | 0o755);
   console.log(`[after-pack] spawn-helper 실행 권한: ${helpers.length}개`);
   if (helpers.length === 0) throw new Error("node-pty spawn-helper를 찾지 못했습니다 (macOS 내장 터미널이 열리지 않습니다)");

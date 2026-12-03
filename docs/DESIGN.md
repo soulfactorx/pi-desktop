@@ -1303,6 +1303,32 @@ Pi는 세션 파일 잠금을 문서화하지 않았다. 그래서 **같은 세�
 - **확인함** (Linux, 360×780 화면, mock LLM): Agent의 새 대화(웹 폴더 고르기)·채팅·도구·승인 창·⋮ 메뉴의 기능 화면 9개·파일 첨부(휴대폰에서 올리기)·응답 중 연결 끊김 뒤 이어 받기. Mate의 대화·임무 만들기(웹 폴더 고르기)·지금 실행·인박스·실행 기록·탭. 묶음 설치·`pi-web all`·업데이트 중 다시 켜기·지우기.
 - 아직 하지 않은 것: 실제 Android 기기에서의 확인, 텔레그램 실제 연결 확인, 실제 휴대폰에서 웹 푸시 알림 확인(헤드리스 크롬은 알림을 늘 거부해, 구독 흐름은 가짜 권한으로, 보내기는 서버가 FCM에 보내 없는 구독을 지우는 것으로 확인), Mate 실행기를 휴대폰을 켤 때 띄우기(Termux:Boot).
 
+### 5.12 원격 웹 접속 — PC 앱이 웹 서버를 띄운다 (0.7.57)
+
+**목표**: 텔레그램 없이 휴대폰·다른 PC의 브라우저로 **이 PC의** Pi·Agent·Mate를 쓴다. Termux·VM에 pi-web을 따로 설치하지 않고, PC 앱이 휴대폰 웹 묶음(§5.10·§5.11)의 서버를 함께 띄운다. 안내서는 [REMOTE-WEB.md](REMOTE-WEB.md).
+
+```
+[휴대폰·다른 PC 브라우저] ──LAN·Tailscale──▶ [pi-web 서버: Pi Desktop 실행 파일 + ELECTRON_RUN_AS_NODE]
+                                               resources/pi-web/server.mjs --workspaces (Pi + /agent/ + /mate/)
+                                                     │ PC 앱과 같은 데몬(~/.pi-desktop)·Agent 데몬·Mate 실행기
+[PC의 Pi Desktop 창] ─────────────────────────────────┘ 같은 세션을 함께 본다
+```
+
+- **켜고 끄기**: 보기 → 원격 접속 (브라우저)… (`renderer/RemoteWebDialog.tsx`). 기본은 꺼짐. 설정은 `userData/remote-web.json`(켜짐·범위·포트, 기본 8787), 켜 두면 앱을 켤 때 함께 켠다. 창을 닫아 트레이에 있어도 돌고, 앱을 끝내면 끈다.
+- **서버 띄우기** (`main/remote-web.ts`의 `RemoteWebService`): `process.execPath`를 `ELECTRON_RUN_AS_NODE=1`로 띄워 Node처럼 쓴다(따로 Node를 깔 필요가 없다). 인자는 `--workspaces --port <포트> --host 127.0.0.1|0.0.0.0 --home userData/remote-web/data`. 서버는 시작하자마자 이 변수를 지워 Pi·셸 같은 자식이 물려받지 않게 한다.
+  - "브라우저로 여세요" 줄이 나오면 켜짐으로 보고, 데이터 폴더의 `url`(이 PC 안)·`urls`(다른 기기에서) 파일을 읽어 주소를 Tailscale(100.64.0.0/10, `*.ts.net`)·같은 네트워크(사설 대역)·기타·이 PC로 나눈다 (`shared/remote-web.ts`).
+  - 서버 기록 마지막 40줄을 창에 보인다(토큰은 가린다). 뜨자마자 끝나면(포트가 겹침 등) 오류로 보이고, 30초 넘게 돌다 끝났으면 5초 뒤 한 번 다시 띄운다.
+  - 범위·포트를 바꾸면 다시 띄운다. "토큰 새로 만들기"는 토큰 파일을 지우고 다시 띄운다(열린 브라우저·옛 주소는 더 붙지 못한다).
+- **같은 PC의 데몬·실행기를 함께 쓴다**: 서버의 Host Agent는 앱 것(`PI_DESKTOP_AGENT_SCRIPT`), 붙여 띄운 Agent·Mate는 `PI_WEB_APP_RESOURCES`(설치본의 resources)에서 agent-kit·mate-runner·mate-kit·pi-isolation을 찾는다. 묶음 안의 사본을 쓰면 빌드가 달라 PC 앱과 서버가 데몬·실행기를 번갈아 바꿔 띄운다. 그래서 설치본에는 묶음의 `agent/resources`·`mate/resources`·`host-agent`를 싣지 않는다.
+  - SSH 호스트 목록은 앱 것(`userData/ssh-hosts.json`, `PI_WEB_SSH_HOSTS`)을 함께 쓴다.
+  - Mate 웹의 `session.resolveProxy`는 이제 오류를 낸다(예전에는 "DIRECT"). 그래야 웹 Mate가 PC 앱이 실행기에 넘긴 시스템 프록시를 지우지 않는다.
+- **설치본**: dist 스크립트가 `scripts/build-web.mjs`로 `out/pi-web`을 만들고 electron-builder가 `resources/pi-web`에 싣는다. 터미널용 node-pty는 `resources/pi-web/node_modules/node-pty`에 사본을 둔다(서버 파일 옆에서 찾는다, macOS는 after-pack이 spawn-helper에 실행 권한을 준다). 개발 실행은 루트 `npm run build:web`의 `out/pi-web`을 쓴다(없으면 창이 그렇게 알린다).
+- **보안**: 서버의 힘은 PC 앱과 같다(명령 실행·파일 쓰기). 토큰·Host·Origin 확인은 §5.10 그대로.
+  - "다른 기기에서도"는 0.0.0.0에서 듣는다. 같은 와이파이 주소는 http라 암호화되지 않고 보안 컨텍스트가 아니어서 푸시 알림·클립보드가 되지 않는다. 집·회사 밖에서는 Tailscale을 권한다(WireGuard로 암호화, 공유기 포트를 열지 않는다).
+  - Windows는 처음 켤 때 방화벽이 허용을 묻는다(Pi Desktop 실행 파일).
+  - 웹 버전 화면에서는 이 설정을 바꿀 수 없다(서버가 `available: false`를 돌려준다).
+- 아직 하지 않은 것: HTTPS(Tailscale Serve 등과 묶기), 휴대폰에서 켜고 끄기, 접속한 기기 목록·끊기.
+
 ## 6. 기술 스택
 
 | 영역 | 선택 |

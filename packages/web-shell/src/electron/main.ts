@@ -434,7 +434,10 @@ export const net = {
 /** 웹 서버에는 브라우저 세션이 없다. 프록시는 서버의 HTTPS_PROXY 환경 변수로 정한다 (Mate 텔레그램 프록시 auto) */
 export const session = {
   defaultSession: {
-    resolveProxy: async (_url: string): Promise<string> => "DIRECT",
+    // 서버는 PC의 프록시 설정을 모른다. "DIRECT"라고 답하면 Mate가 같은 PC의 앱이 알린 프록시를 지운다 (mate-main pushSystemProxy)
+    resolveProxy: async (_url: string): Promise<string> => {
+      throw new Error("웹 서버에서는 시스템 프록시를 알 수 없습니다");
+    },
   },
 };
 

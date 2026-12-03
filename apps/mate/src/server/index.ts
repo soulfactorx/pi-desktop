@@ -49,7 +49,8 @@ configureShell({ name: "Pi Desktop Mate", version: version(), dataDir, appPath: 
 // 설치본처럼 번들 파일(mate-runner, mate-kit, pi-isolation)을 resources에서 찾게 한다
 if (embedded) {
   // 한 프로세스에서는 process.resourcesPath를 앱마다 바꿀 수 없다. 번들 파일 위치를 이 앱 이름의 환경 변수로 알린다
-  const resources = join(here, "resources");
+  // PC 앱이 띄운 서버(원격 웹 접속)는 앱의 resources를 쓴다: 같은 PC의 데몬·실행기와 빌드가 같아야 서로 바꿔 띄우지 않는다
+  const resources = process.env.PI_WEB_APP_RESOURCES || join(here, "resources");
   // 창 아이콘처럼 위치만 읽는 곳을 위해 비어 있으면 채워 둔다 (번들 파일은 아래 환경 변수로 찾는다)
   const proc = process as unknown as { resourcesPath?: string };
   proc.resourcesPath ??= resources;

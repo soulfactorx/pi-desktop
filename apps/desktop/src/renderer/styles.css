@@ -5344,3 +5344,135 @@ img.zoomable {
   color: var(--muted);
   white-space: nowrap;
 }
+
+/* ── 원격 접속 창 (RemoteWebDialog.tsx) ─────────────────────── */
+.remote-web-dialog {
+  width: min(640px, calc(100vw - 32px));
+}
+
+.remote-web-status {
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.remote-web-status.status-on {
+  color: var(--ok);
+}
+
+.remote-web-status.status-starting {
+  color: var(--warn);
+}
+
+.remote-web-status.status-error,
+.remote-web-error {
+  color: var(--bad);
+}
+
+.remote-web-error {
+  white-space: pre-wrap;
+  margin: 8px 0;
+}
+
+.remote-web-port {
+  width: 90px;
+}
+
+.remote-web-hint {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.remote-web-subtitle {
+  margin: 14px 0 6px;
+  font-size: 14px;
+}
+
+.remote-web-addresses {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.remote-web-address {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+
+.remote-web-address-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.remote-web-address-line code {
+  flex: 1;
+  min-width: 160px;
+  word-break: break-all;
+}
+
+.remote-web-address-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.remote-web-kind {
+  font-size: 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 1px 8px;
+  color: var(--muted);
+}
+
+.remote-web-kind.kind-tailscale {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.remote-web-qr {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.remote-web-qr-code {
+  flex: none;
+  width: 168px;
+  height: 168px;
+  padding: 6px;
+  background: #fff;
+  border-radius: 6px;
+}
+
+.remote-web-qr-code svg {
+  width: 100%;
+  height: 100%;
+}
+
+.remote-web-notes {
+  margin: 14px 0 4px;
+  padding-left: 18px;
+  font-size: 12px;
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.remote-web-log pre {
+  max-height: 200px;
+  overflow: auto;
+  font-size: 11px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  white-space: pre-wrap;
+}

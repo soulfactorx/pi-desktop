@@ -40,6 +40,10 @@ import { FILE_DOWNLOAD_PATH, FileChannels, sessionOpenValue } from "../shared/we
 
 const here = dirname(fileURLToPath(import.meta.url));
 
+// PC 앱이 띄운 서버(원격 웹 접속, main/remote-web.ts)는 Electron을 Node로 쓴다. 이 표시가 남으면 내장 터미널의 셸과
+// 그 아래 프로그램(VS Code 같은 다른 Electron 앱)까지 Node로 돈다. Node가 필요한 곳(데몬 연결기)은 따로 준다
+delete process.env.ELECTRON_RUN_AS_NODE;
+
 const { values: flags } = parseArgs({
   options: {
     port: { type: "string" },
@@ -57,6 +61,8 @@ const dataDir = flags.home ?? process.env.PI_WEB_DATA ?? join(homedir(), ".pi-we
 const publicDir = process.env.PI_WEB_PUBLIC ?? join(here, "public");
 const agentScript = process.env.PI_DESKTOP_AGENT_SCRIPT ?? join(here, "host-agent", "host-agent.mjs");
 const loopbackOnly = isLoopbackAddress(listenHost);
+/** SSH 호스트 목록. PC 앱이 띄우면 앱의 목록을 함께 쓴다 (PI_WEB_SSH_HOSTS) */
+const sshHostsFile = process.env.PI_WEB_SSH_HOSTS || join(dataDir, "ssh-hosts.json");
 
 /**
  * 한 프로세스로 띄우는 Agent·Mate 웹 서버 (--workspaces, DESIGN-ONE-APP.md). 데이터 폴더는 pi-web과 같게 Pi Web 데이터 폴더 옆의 agent·mate.
@@ -68,7 +74,7 @@ const embed: WebEmbed | undefined = flags.workspaces
       // 포트는 따로 듣지 않으므로 쓰지 않는다 (Pi Web 서버가 뜬 뒤 mount를 채운다)
       agent: { port: port, dataDir: join(dataDir, "..", "agent") },
       mate: { port: port, dataDir: join(dataDir, "..", "mate") },
-      sshHostsFile: join(dataDir, "ssh-hosts.json"),
+      sshHostsFile,
       urls: {},
       shutdowns: [],
     }
@@ -85,7 +91,7 @@ const version = appVersion();
 
 const router = new WebRouter();
 const replays = new ReplayCollector<SessionEventNotification>();
-const sshHosts = new SshHostStore(join(dataDir, "ssh-hosts.json"));
+const sshHosts = new SshHostStore(sshHostsFile);
 const push = new PushCenter(dataDir);
 const hosts: HostManager = new HostManager({
   agentScript,
@@ -159,6 +165,18 @@ router.handle(IpcChannels.setWorkspaceEnabled, () => {
 router.handle(IpcChannels.workspaceShown, () => undefined);
 router.handle(IpcChannels.workspaceReady, () => undefined);
 router.handle(IpcChannels.revealWorkspace, () => undefined);
+// 원격 웹 접속은 PC 앱의 것이다 (웹 버전 자신이 그 서버다)
+const noRemoteWeb = {
+  available: false,
+  reason: "브라우저에서는 바꿀 수 없습니다. PC의 Pi Desktop 앱에서 켜고 끕니다.",
+  config: { enabled: true, scope: "network", port },
+  status: "on",
+  addresses: [],
+  log: [],
+} as const;
+router.handle(IpcChannels.remoteWebState, () => noRemoteWeb);
+router.handle(IpcChannels.setRemoteWeb, () => noRemoteWeb);
+router.handle(IpcChannels.rotateRemoteWebToken, () => noRemoteWeb);
 // 웹은 브라우저 알림(화면)과 웹 푸시(서버)를 쓴다
 router.handle(IpcChannels.showNotification, () => false);
 

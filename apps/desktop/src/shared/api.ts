@@ -1,3 +1,4 @@
+import type { RemoteWebConfig, RemoteWebState } from "./remote-web";
 import type { ReportSystemInfo } from "./report";
 /**
  * main ↔ renderer 사이의 IPC 계약.
@@ -558,6 +559,13 @@ export interface PiDesktopApi {
   /** 문제 알리기: PNG data URL을 클립보드에 그림으로 복사한다. 못 하면 false */
   reportCopyImage(dataUrl: string): Promise<boolean>;
   onUpdateState(listener: (state: UpdateState) => void): () => void;
+  /** 원격 웹 접속 (shared/remote-web.ts, 설계 §5.12): PC 앱이 띄우는 브라우저용 서버. 웹 버전은 available: false */
+  remoteWebState(): Promise<RemoteWebState>;
+  /** 켜고 끄기·범위·포트를 바꾼다 */
+  setRemoteWeb(patch: Partial<RemoteWebConfig>): Promise<RemoteWebState>;
+  /** 접속 토큰을 새로 만든다 (옛 주소로는 더 이상 붙지 못한다) */
+  rotateRemoteWebToken(): Promise<RemoteWebState>;
+  onRemoteWebState(listener: (state: RemoteWebState) => void): () => void;
   /** 메뉴바에서 고른 명령 id (app-menu.ts) */
   onMenuCommand(listener: (id: string) => void): () => void;
   /** 작업 공간 상태 (DESIGN-ONE-APP.md). 웹·예전 main이면 실패하므로 화면은 Pi만 보인다 */
@@ -706,6 +714,10 @@ export const IpcChannels = {
   reportCapture: "pi:report-capture",
   reportCopyImage: "pi:report-copy-image",
   updateStateChanged: "pi:update-state-changed",
+  remoteWebState: "pi:remote-web-state",
+  setRemoteWeb: "pi:set-remote-web",
+  rotateRemoteWebToken: "pi:rotate-remote-web-token",
+  remoteWebChanged: "pi:remote-web-changed",
   menuCommand: "pi:menu-command",
   // 작업 공간 (DESIGN-ONE-APP.md). 설치본(Electron)에서만 처리한다
   workspacesState: "pi:workspaces-state",
