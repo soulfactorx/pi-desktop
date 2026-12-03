@@ -58,6 +58,10 @@ export default function mateChatExtension(pi: ExtensionAPI): void {
   }
 
   if (actions && profile === "chat") {
+    // PC 조작(docs/MATE-REMOTE-CONTROL.md 3단계): 사용자가 앱에서 켰을 때만 pc_command를 둔다.
+    // 이 도구는 실행하지 않는다: 실행기가 명령 전체를 보여 주고 사용자가 [실행]을 눌러야 실행한다
+    const pc = process.env[MATE_ENV.pc] === "1";
+    const actionNames = ["run_duty", "ask", "fix", "accept", "dismiss", "delegate", "create_duty", "update_duty", "delete_duty", "set_config", "set_tunable", "pause", "resume", "enable_web", ...(pc ? ["pc_command"] : [])];
     pi.registerTool(
       defineTool({
         name: DO_TOOL,
@@ -70,15 +74,15 @@ export default function mateChatExtension(pi: ExtensionAPI): void {
           "delete_duty(임무 지우기, 휴지통으로), set_config(앱 설정 하나 바꾸기: setting·value), set_tunable(수치·프롬프트 설정 하나 바꾸기: tunable·value), " +
           "pause/resume(자동 실행 멈춤·다시), " +
           "enable_web(웹 검색 켜기: 날씨·뉴스·검색처럼 인터넷이 필요한데 웹 검색이 꺼져 있을 때. 사용자가 버튼으로 허용하면 켜고 방금 요청에 다시 답한다). " +
+          (pc
+            ? "pc_command(이 PC에서 명령 하나 실행: 앱 켜기·끄기, 설정 확인·변경, 스크립트 실행 등 읽기 전용 bash로 안 되는 일. command에 실행할 명령 전체, shell에 powershell·cmd·bash, reason에 왜 필요한지. " +
+              "실행기가 명령 전체를 사용자에게 보여 주고 [실행]을 눌러야 실행한다. 한 번에 한 가지 일만, 되돌리기 어려운 명령(지우기·포맷·종료·결제·전송)은 쓰지 말고 먼저 말로 확인한다). "
+            : "") +
           "사용자가 분명히 원할 때만 쓰고, 애매하면 먼저 물어본다. 바꾸고 실행·처리까지 바라면 run: true를 함께 넣는다. " +
           "개인정보·비용·권한을 넓히는 변경은 실행기가 사용자에게 버튼으로 다시 묻는다. " +
           "이 도구는 일을 줄 세우기만 한다. 됐는지는 아직 모르니 '만들었어요·실행했어요'라고 하지 말고 '맡겼어요'라고 답한다.",
         parameters: Type.Object({
-          action: Type.Union(
-            ["run_duty", "ask", "fix", "accept", "dismiss", "delegate", "create_duty", "update_duty", "delete_duty", "set_config", "set_tunable", "pause", "resume", "enable_web"].map((a) =>
-              Type.Literal(a),
-            ),
-          ),
+          action: Type.Union(actionNames.map((a) => Type.Literal(a))),
           duty: Type.Optional(Type.String({ description: "run_duty·update_duty·delete_duty: 임무 id 또는 이름" })),
           folder: Type.Optional(
             Type.String({ description: "ask·fix·create_duty·update_duty·delegate: 폴더 이름(마지막 폴더명) 또는 경로. delegate는 제안이 고칠 폴더를 모를 때(\"맡길 폴더를 골라 주세요\") 사용자가 말한 폴더. create_duty에서 폴더와 상관없는 일(날씨·뉴스 등)이면 비운다. update_duty는 바꿀 때만" }),
@@ -102,6 +106,13 @@ export default function mateChatExtension(pi: ExtensionAPI): void {
           remove_grants: Type.Optional(Type.Array(Type.String(), { description: "update_duty: 허용을 뺄 명령·도구 이름" })),
           remove_mcp: Type.Optional(Type.Array(Type.String(), { description: "update_duty: 뺄 MCP 서버 이름" })),
           run: Type.Optional(Type.Boolean({ description: "create_duty·update_duty: true면 만들거나 고친 뒤 바로 실행" })),
+          ...(pc
+            ? {
+                command: Type.Optional(Type.String({ description: "pc_command: 실행할 명령 전체 (사용자에게 그대로 보인다)" })),
+                shell: Type.Optional(Type.Union([Type.Literal("powershell"), Type.Literal("cmd"), Type.Literal("bash")], { description: "pc_command: 명령을 돌릴 셸 (Windows 기본 powershell, 그 밖 bash)" })),
+                reason: Type.Optional(Type.String({ description: "pc_command: 왜 이 명령이 필요한지 한 줄" })),
+              }
+            : {}),
           setting: Type.Optional(Type.String({ description: "set_config: 설정 이름 (대화 안내의 '지금 Mate 설정' 목록, 예: daily_run_limit, observe, system_health, phone_quiet)" })),
           tunable: Type.Optional(Type.String({ description: "set_tunable: 설정 항목 id (Mate 기능 안내 파일의 목록, 예: duty.defaultTimeoutSec)" })),
           value: Type.Optional(Type.Union([Type.String(), Type.Number(), Type.Boolean()], { description: "set_config·set_tunable: 바꿀 값 (set_tunable은 \"default\"면 기본값)" })),

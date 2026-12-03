@@ -1,3 +1,5 @@
+import { clearLock, readLock, writeLock, type EmergencyLock, type LockSource } from "./emergency";
+import { readPcLog } from "./pc-command";
 import { mkdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { appendChat, readChat, readInbox } from "@pi-desktop/mate-kit";
@@ -69,6 +71,8 @@ export interface MateAppContext {
   clearSystem?: () => Promise<void>;
   /** 실패한 관찰자 실행·시스템 요약 분석을 다시 한다 (실행기 메모리의 상태까지). 다시 할 일 수 */
   retryObservations?: () => Promise<number>;
+  /** 비상 정지: 잠그고 도는 실행을 끝낸다 (emergency.ts). 없으면 잠금 파일만 쓴다 */
+  emergencyStop?: (by: LockSource) => Promise<EmergencyLock>;
 }
 
 // 메서드마다 인자 모양이 달라 any로 받는다 (실행기는 이름으로만 찾는다)
@@ -106,8 +110,10 @@ export function mateAppApi(ctx: MateAppContext): MateAppApi {
     const names = new Map<string, string>([[OBSERVER_DUTY_ID, OBSERVER_NAME], ...duties.map((d) => [d.id, d.name] as [string, string])]);
     const queued = new Set([...requests.map((r) => r.dutyId), ...(state.waiting ?? [])]);
     const running = new Set((state.running ?? (state.current ? [state.current] : [])).map((r) => r.dutyId));
+    const lock = await readLock(paths);
     return {
       home: paths.home,
+      ...(lock ? { lock } : {}),
       chat: {
         lines: chatLines.slice(-300),
         ...(chatState.busy ? { busy: chatState.busy } : {}),
@@ -291,6 +297,20 @@ export function mateAppApi(ctx: MateAppContext): MateAppApi {
       if (!ctx.shutdown) throw new Error("이 실행기는 멈출 수 없습니다");
       setTimeout(ctx.shutdown, 100);
     },
+
+    // 비상 정지·잠금 해제 (docs/MATE-REMOTE-CONTROL.md). 해제는 확인 글("잠금 해제")을 그대로 받아야 한다
+    lockState: () => readLock(paths),
+    emergencyStop: async (by: unknown) => {
+      const source: LockSource = by === "tray" ? "tray" : "app";
+      return ctx.emergencyStop ? ctx.emergencyStop(source) : writeLock(paths, source, Date.now());
+    },
+    emergencyUnlock: async (phrase: unknown) => {
+      await clearLock(paths, typeof phrase === "string" ? phrase : "");
+      ctx.wake();
+      return null;
+    },
+    /** PC 조작으로 묻고 실행한 명령 기록 (최근 것부터) */
+    pcLog: (limit?: number) => readPcLog(paths, typeof limit === "number" ? Math.min(Math.max(limit, 1), 200) : 30),
 
     // 그 호스트의 폴더 훑기 (임무 폴더 고르기)
     listDir: (path?: string) => listDirectories(path, homedir()),

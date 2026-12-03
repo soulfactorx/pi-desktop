@@ -1,3 +1,4 @@
+import { readLock, writeLock, type EmergencyLock, type LockSource } from "./emergency";
 import { missingPackages, packageDirs, packageToolNames } from "@pi-desktop/pi-resources";
 import { createHash } from "node:crypto";
 import { watch, type FSWatcher } from "node:fs";
@@ -187,6 +188,7 @@ export async function runDuty(
         timeoutSec: duty.timeoutSec ?? mateTunables().num("duty.defaultTimeoutSec"),
         maxCostUsd: duty.maxCostUsd ?? config.maxCostUsd,
         ...(workspace ? { workspace: { cwd: workspace.cwd, root: workspace.worktree } } : {}),
+        ...(config.power.devCommands ? { power: { dev: true } } : {}),
       },
       signal,
     );
@@ -278,7 +280,15 @@ export class Runner {
     this.timer = setInterval(() => void this.tick(), TICK_MS);
     // Mate 대화: 임무 실행과 따로 돌아, 임무가 도는 중에도 답한다
     const exec = this.options.exec ?? execCommand;
-    this.chat = new ChatAgent({ paths, kitDir: this.options.kitDir, locatePi: this.options.locatePi, exec, log: (message) => void log(paths, message), ...(this.options.now ? { now: this.options.now } : {}) });
+    this.chat = new ChatAgent({
+      paths,
+      kitDir: this.options.kitDir,
+      locatePi: this.options.locatePi,
+      exec,
+      log: (message) => void log(paths, message),
+      onEmergency: (by) => this.emergencyStop(by).then(() => undefined),
+      ...(this.options.now ? { now: this.options.now } : {}),
+    });
     await this.chat.start();
     // 휴대폰 연결: 앱이 봇 토큰을 넘겼을 때만. 임무 실행과 따로 돌아 버튼에 바로 답한다
     this.setTelegramToken(process.env[TELEGRAM_TOKEN_ENV]);
@@ -299,6 +309,24 @@ export class Runner {
     const { paths } = this.options;
     this.remote = new TelegramRemote(paths, this.telegramToken, this.options.exec ?? execCommand, (message) => void log(paths, message), this.chat);
     this.remote.start();
+  }
+
+  /**
+   * 비상 정지 (emergency.ts): 잠그고, 도는 임무·대화의 Pi를 바로 끝내고, 기다리던 요청을 버린다.
+   * 휴대폰 연결은 끊지 않는다 (잠겼다는 답과 /status는 받는다). 잠금은 앱에서만 푼다.
+   */
+  async emergencyStop(by: LockSource, reason?: string): Promise<EmergencyLock> {
+    const { paths } = this.options;
+    const lock = await writeLock(paths, by, this.now(), reason);
+    this.queue = [];
+    await takeRequests(paths).catch(() => []);
+    // 도는 실행을 끝낸다. 새 신호로 바꿔 두어야 잠금을 푼 뒤 실행할 수 있다
+    const running = this.running.size;
+    this.abort.abort();
+    this.abort = new AbortController();
+    this.chat?.cancelWork();
+    await log(paths, `EMERGENCY STOP by=${by} running=${running}`);
+    return lock;
   }
 
   /** 휴대폰 연결(텔레그램 폴링)이 켜져 있는가 */
@@ -336,6 +364,20 @@ export class Runner {
     }
     this.busy = true;
     try {
+      // 비상 정지로 잠겼으면 아무것도 실행하지 않는다 (요청도 쌓지 않고 버린다, emergency.ts)
+      if (await readLock(this.options.paths)) {
+        // 앱·트레이가 잠금 파일만 썼어도(실행기에 붙지 않은 채) 도는 실행을 끝낸다
+        if (this.running.size > 0 || this.chat?.busy) {
+          this.abort.abort();
+          this.abort = new AbortController();
+          this.chat?.cancelWork();
+          await log(this.options.paths, "EMERGENCY STOP (lock file) running stopped");
+        }
+        await this.heartbeat();
+        await takeRequests(this.options.paths).catch(() => []);
+        this.queue = [];
+        return;
+      }
       do {
         this.again = false;
         await this.heartbeat();

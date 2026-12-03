@@ -21,6 +21,8 @@ export interface CommandContext {
   source: ChatSource;
   /** 고치기(/fix)를 허용하는지 (텔레그램은 설정에 따름, 앱은 늘 허용) */
   allowFix: boolean;
+  /** 비상 정지 (/stop) */
+  emergency?: () => Promise<string>;
 }
 
 export const COMMAND_HELP = [
@@ -33,6 +35,7 @@ export const COMMAND_HELP = [
   "/ask [폴더] 지시 — 읽기만 하며 살펴보기",
   "/fix [폴더] 지시 — 별도 작업 공간에서 고치기 (적용은 다시 묻기)",
   "/new — 새 대화 시작 (앞의 대화를 잊음)",
+  "/stop — 비상 정지: 하던 일을 모두 멈추고 Mate를 잠금 (PC의 앱에서만 풂)",
 ].join("\n");
 
 /** 한 번만 도는 임무(휴대폰·대화 지시, 맡긴 일)인지 */
@@ -105,6 +108,8 @@ export async function instruct(ctx: CommandContext, kind: "ask" | "fix", folder:
 export async function runCommand(ctx: CommandContext, command: Exclude<Command, { kind: "chat" | "start" }>): Promise<string> {
   const { paths } = ctx;
   switch (command.kind) {
+    case "emergency":
+      return ctx.emergency ? ctx.emergency() : "비상 정지는 PC의 Mate 앱에서 하세요.";
     case "help":
       return COMMAND_HELP;
     case "status":

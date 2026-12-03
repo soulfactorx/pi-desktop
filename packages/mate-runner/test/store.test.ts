@@ -51,6 +51,7 @@ describe("store", () => {
       chatGrants: [],
       // 창을 보고 있지 않을 때 PC 알림은 켠 것이 기본이다
       desktopNotify: true,
+      power: { devCommands: false, pcControl: false },
     });
     expect((await saveConfig(paths, { desktopNotify: false })).desktopNotify).toBe(false);
     expect((await saveConfig(paths, { desktopNotify: true })).desktopNotify).toBe(true);

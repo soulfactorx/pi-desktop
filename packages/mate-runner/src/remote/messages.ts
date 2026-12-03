@@ -130,6 +130,8 @@ export type Command =
   | { kind: "run"; query: string }
   | { kind: "ask" | "fix"; text: string }
   | { kind: "new" }
+  /** 비상 정지 (/stop, 비상정지, 긴급정지) */
+  | { kind: "emergency" }
   /** 지금 대화의 최근 줄을 앱·휴대폰 구분 없이 다시 보기 */
   | { kind: "history"; count: number }
   /** 빗금 없는 글: Mate와 대화 (설계 §13) */
@@ -139,6 +141,8 @@ export type Command =
 export function parseCommand(text: string): Command | undefined {
   const t = text.trim();
   if (!t) return undefined;
+  // 비상 정지는 한글로도 받는다 (\w는 한글을 받지 않으므로 먼저 본다)
+  if (/^\/?(stop|emergency|비상\s*정지|긴급\s*정지)(@\w+)?$/i.test(t)) return { kind: "emergency" };
   const m = /^\/(\w+)(?:@\w+)?(?:\s+([\s\S]*))?$/.exec(t);
   if (!m) return { kind: "chat", text: t };
   const arg = (m[2] ?? "").trim();
@@ -250,4 +254,6 @@ export const HELP_TEXT = [
   "/status — 실행기 상태",
   "/history [줄 수] — 앱·휴대폰에서 나눈 최근 대화 보기 (기본 10줄)",
   "/new — 새 대화 시작",
+  "",
+  "🛑 /stop (또는 \"비상정지\") — 하던 일을 모두 멈추고 Mate를 잠급니다. 잠금은 PC의 Mate 앱에서만 풉니다",
 ].join("\n");

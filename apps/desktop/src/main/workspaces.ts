@@ -116,6 +116,11 @@ export class Workspaces {
     return this.mateMain().localStatus().catch(() => undefined);
   }
 
+  /** Mate 비상 정지 (트레이) */
+  async mateEmergency(): Promise<void> {
+    if (this.enabled("mate")) await this.mateMain().emergencyStop("tray");
+  }
+
   /** 이 PC의 Mate 실행기가 없으면 띄운다 (트레이의 "다시 시작") */
   async ensureMateRunner(): Promise<void> {
     if (this.enabled("mate")) await this.mateMain().ensureRunner();

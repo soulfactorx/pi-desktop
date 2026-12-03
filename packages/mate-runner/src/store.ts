@@ -69,6 +69,18 @@ export async function loadConfig(paths: MatePaths): Promise<MateConfig> {
     chatMcpServers: names(raw.chatMcpServers, isServerName),
     chatGrants: names(raw.chatGrants, isToolGrant),
     desktopNotify: raw.desktopNotify !== false,
+    power: normalizePower(raw.power),
+  };
+}
+
+function normalizePower(raw: unknown): MateConfig["power"] {
+  const p = (raw && typeof raw === "object" ? raw : {}) as Partial<Record<string, unknown>>;
+  // PC 조작은 보안 안내에 동의한 기록이 있어야 켜진다
+  const ack = typeof p.pcControlAckAt === "number" ? p.pcControlAckAt : undefined;
+  return {
+    devCommands: p.devCommands === true,
+    pcControl: p.pcControl === true && ack !== undefined,
+    ...(ack !== undefined ? { pcControlAckAt: ack } : {}),
   };
 }
 
@@ -123,14 +135,21 @@ function normalizeObserve(raw: unknown): MateConfig["observe"] {
 }
 
 /** 설정 일부를 바꾼다. 관찰 설정도 일부만 줄 수 있다 */
-export type ConfigPatch = Partial<Omit<MateConfig, "observe" | "telegram">> & {
+export type ConfigPatch = Partial<Omit<MateConfig, "observe" | "telegram" | "power">> & {
   observe?: Partial<MateConfig["observe"]>;
   telegram?: Partial<MateConfig["telegram"]>;
+  power?: Partial<MateConfig["power"]>;
 };
 
 export async function saveConfig(paths: MatePaths, patch: ConfigPatch): Promise<MateConfig> {
   const current = await loadConfig(paths);
-  const next = { ...current, ...patch, observe: { ...current.observe, ...patch.observe }, telegram: { ...current.telegram, ...patch.telegram } };
+  const next = {
+    ...current,
+    ...patch,
+    observe: { ...current.observe, ...patch.observe },
+    telegram: { ...current.telegram, ...patch.telegram },
+    power: { ...current.power, ...patch.power },
+  };
   await writeJsonAtomic(paths.config, next);
   return loadConfig(paths);
 }

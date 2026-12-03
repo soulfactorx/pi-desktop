@@ -79,6 +79,21 @@ export interface MateConfig {
   chatGrants: string[];
   /** 앱 창을 보고 있지 않을 때 OS 알림을 띄운다 (대화 답·질문·임무 결과·새 제안) */
   desktopNotify: boolean;
+  /** PC 원격 작업 (docs/MATE-REMOTE-CONTROL.md). 앱의 휴대폰 탭에서만 켠다 (대화·휴대폰으로는 바꿀 수 없다) */
+  power: PowerConfig;
+}
+
+/**
+ * PC 원격 작업 단계. PC 상태 보기(실행 중인 앱·CPU·메모리·디스크·네트워크 읽기)는 읽기만 하므로 늘 된다.
+ * - devCommands: 고치기(act) 작업 공간 안에서 빌드·테스트·설치 명령을 허용한다
+ * - pcControl: 대화·휴대폰이 PC에서 명령을 실행하자고 할 수 있다. 명령마다 내용을 보이고 사용자가 [실행]을 눌러야 실행한다
+ * 비상 정지(emergency.ts)하면 둘 다 꺼진다.
+ */
+export interface PowerConfig {
+  devCommands: boolean;
+  pcControl: boolean;
+  /** PC 조작의 보안 안내에 동의한 시각 (켤 때 앱이 남긴다) */
+  pcControlAckAt?: number;
 }
 
 /**
@@ -136,6 +151,7 @@ export const DEFAULT_CONFIG: MateConfig = {
   chatMcpServers: [],
   chatGrants: [],
   desktopNotify: true,
+  power: { devCommands: false, pcControl: false },
 };
 
 /** Mate 대화 한 차례를 실행할 때 쓰는 임무 id (파일로 저장되지 않는다). 대화의 허용 질문도 이 id로 묻는다 */

@@ -17,6 +17,8 @@ import {
   type ConfigPatch,
   type InboxStatus,
   type MateConfig,
+  readLock,
+  writeLock,
 } from "@pi-desktop/mate-runner";
 import {
   IpcChannels,
@@ -99,6 +101,8 @@ export interface MateMain {
   ensureRunner(): Promise<void>;
   /** 이 PC 실행기의 상태 (트레이 아이콘). 지금 고른 호스트와 상관없이 이 PC의 Mate 홈을 읽는다 */
   localStatus(): Promise<MateLocalStatus>;
+  /** 비상 정지 (트레이). 이 PC의 Mate를 잠그고 도는 실행을 끝낸다. 실행기에 붙어 있지 않으면 잠금 파일을 쓴다 (실행기가 곧 멈춘다) */
+  emergencyStop(by: "tray" | "app"): Promise<void>;
 }
 
 export interface MateLocalStatus {
@@ -109,6 +113,8 @@ export interface MateLocalStatus {
   todayRuns: number;
   /** 아직 확인하지 않은 제안 수 */
   newInbox: number;
+  /** 비상 정지로 잠겨 있다 */
+  locked?: boolean;
 }
 
 export function createMateMain(ctx: MateMainContext): MateMain {
@@ -392,6 +398,10 @@ export function createMateMain(ctx: MateMainContext): MateMain {
     forward(IpcChannels.systemDigest, "systemDigest");
     forward(IpcChannels.systemClear, "systemClear");
     forward(IpcChannels.observeRetry, "observeRetry");
+    // 비상 정지·잠금 해제 (docs/MATE-REMOTE-CONTROL.md)
+    ipcMain.handle(IpcChannels.emergencyStop, () => call("emergencyStop", "app"));
+    forward(IpcChannels.emergencyUnlock, "emergencyUnlock");
+    forward(IpcChannels.pcLog, "pcLog");
     forward(IpcChannels.restoreTrash, "restoreTrash");
     forward(IpcChannels.emptyTrash, "emptyTrash");
     forward(IpcChannels.applyInstall, "applyInstall");
@@ -527,9 +537,17 @@ export function createMateMain(ctx: MateMainContext): MateMain {
     },
     stopLocalRunner: () => runnerCommand(runnerScript(), "stop", runnerEnv()).then(() => undefined),
     ensureRunner,
+    async emergencyStop(by) {
+      if (connection && !isRemote()) {
+        await call("emergencyStop", by);
+        return;
+      }
+      await writeLock(paths, by, Date.now());
+    },
     async localStatus() {
-      const [pid, state, items, inboxState] = await Promise.all([readPid(paths), loadState(paths), readInbox(paths.inbox).catch(() => []), loadInboxState(paths)]);
+      const [pid, state, items, inboxState, lock] = await Promise.all([readPid(paths), loadState(paths), readInbox(paths.inbox).catch(() => []), loadInboxState(paths), readLock(paths)]);
       return {
+        ...(lock ? { locked: true } : {}),
         alive: isAlive(pid),
         ...(state.heartbeatAt ? { heartbeatAt: state.heartbeatAt } : {}),
         ...(state.current ? { current: state.current.dutyId } : {}),

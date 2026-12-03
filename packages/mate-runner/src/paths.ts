@@ -48,6 +48,10 @@ export function matePaths(home: string) {
     mcp: join(home, "mcp.json"),
     /** 지운 임무·실행 기록·대화 (되살리거나 비운다, DESIGN-APPS.md §3.2) */
     trash: join(home, "trash"),
+    /** 비상 정지 잠금 (있으면 모든 실행·대화·휴대폰 지시를 거부한다. PC의 앱에서만 푼다) */
+    lock: join(home, "emergency-lock.json"),
+    /** PC 조작으로 실행한 명령 기록 (추가만) */
+    pcLog: join(home, "pc-commands.jsonl"),
   };
 }
 

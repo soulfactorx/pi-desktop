@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 
 export * from "./shared";
-export { checkCommand, isGrant, isGrantableName, splitCommand, type CommandVerdict } from "./guard";
+export { checkCommand, isGrant, isGrantableName, splitCommand, type CommandMode, type CommandVerdict } from "./guard";
 export { appendBlocked, readBlocked } from "./blocked";
 export { writeScopeError } from "./write-scope";
 export { appendProposal, installError, makeProposal, proposalHash, readInbox, type ProposalInput } from "./proposal";

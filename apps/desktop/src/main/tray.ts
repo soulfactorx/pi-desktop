@@ -19,6 +19,8 @@ export interface TrayActions {
   startMate(): Promise<void>;
   /** Mate 실행기 상태. Mate 작업 공간이 꺼져 있으면 undefined */
   mateStatus(): Promise<MateLocalStatus | undefined>;
+  /** Mate 비상 정지 (잠금은 Mate 앱에서만 푼다) */
+  mateEmergency?(): Promise<void>;
   /** 알림이 가리키는 곳으로 간다 (트레이의 알림 목록에서 누름) */
   openRoute(route: NotificationRoute): void;
   /** 새 알림 수가 바뀌었다 (작업 표시줄 표시 등) */
@@ -55,6 +57,7 @@ export function trayTooltip(status: MateLocalStatus | undefined, alerts = 0): st
 
 function tooltipBody(status: MateLocalStatus | undefined): string {
   if (!status) return "Pi Desktop";
+  if (status.locked) return "Pi Desktop · Mate 잠김 (비상 정지)";
   if (!status.alive) return "Pi Desktop · Mate 실행기 꺼짐";
   const parts = [status.current ? `지금 임무 실행 중 (${status.current})` : "Mate 실행기 동작 중", `오늘 자동 실행 ${status.todayRuns}회`];
   if (status.newInbox > 0) parts.push(`새 제안 ${status.newInbox}건`);
@@ -94,6 +97,10 @@ export function trayMenuTemplate(
       { label: status.newInbox > 0 ? `Mate 인박스 열기 (새 제안 ${status.newInbox}건)` : "Mate 인박스 열기", click: () => actions.openMate("inbox") },
       { label: "Mate 대화 열기", click: () => actions.openMate("chat") },
       ...(status.alive ? [] : [{ label: "Mate 실행기 시작", click: () => void actions.startMate() }]),
+      // 비상 정지: 하던 일을 모두 멈추고 잠근다. 잠금은 Mate 앱에서 "잠금 해제"를 입력해야 풀린다
+      status.locked
+        ? { label: "🔒 Mate 잠김 (비상 정지) — Mate 앱에서 해제", click: () => actions.openMate("chat") }
+        : { label: "🛑 Mate 비상 정지", click: () => void actions.mateEmergency?.() },
     );
   }
   const update = updateMenuItem(actions);

@@ -71,7 +71,8 @@ export default function mateGuard(pi: ExtensionAPI): void {
     if (event.toolName !== "bash") return undefined;
     const input = event.input as { command?: unknown };
     const command = String(input.command ?? "");
-    const verdict = checkCommand(command, grants);
+    // 개발 모드: 고치기(act) 작업 공간에서만 빌드·테스트·설치 명령을 더 허용한다
+    const verdict = checkCommand(command, grants, { dev: profile === "act" && !!writeRoot && process.env[MATE_ENV.dev] === "1" });
     if (!verdict.allowed) {
       // 허용을 물을 수 있는 명령이면 기록해 두고, 실행이 끝나면 실행기가 사용자에게 묻는다 (설계 §4 "권한 요청")
       if (verdict.grantable && blockedPath && isGrantableName(verdict.grantable)) {

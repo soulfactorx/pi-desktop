@@ -1,3 +1,4 @@
+import type { EmergencyLock } from "./power-types";
 import type { LiveView } from "./activity-types";
 import type { SystemView } from "./system/types";
 import type { ChatLine, InboxItem } from "@pi-desktop/mate-kit/shared";
@@ -61,6 +62,8 @@ export interface ChatView {
 
 export interface Overview {
   home: string;
+  /** 비상 정지로 잠겨 있으면 (emergency.ts) */
+  lock?: EmergencyLock;
   chat: ChatView;
   config: MateConfig;
   duties: DutyView[];

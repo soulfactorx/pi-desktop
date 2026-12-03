@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { Overview, TelegramView } from "../shared/api";
 import type { Act } from "./App";
 import { relativeTime } from "./mate-view";
+import { PowerSection } from "./PowerSection";
 
 /**
  * 휴대폰(텔레그램) 연결 (설계 DESIGN-MATE.md §12).
@@ -194,6 +195,7 @@ export function PhoneView({ overview, act, remoteHost }: { overview: Overview; a
           </div>
         </>
       )}
+      <PowerSection overview={overview} act={act} />
     </div>
   );
 }

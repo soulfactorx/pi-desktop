@@ -99,6 +99,7 @@ async function daemon(): Promise<void> {
       setTelegramToken: (token) => runner.setTelegramToken(token),
       clearSystem: () => runner.clearSystem(),
       retryObservations: () => runner.retryObservations(),
+      emergencyStop: (by) => runner.emergencyStop(by),
     }),
     (message) => void log(paths, message),
   );

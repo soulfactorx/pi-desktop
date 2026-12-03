@@ -4,7 +4,7 @@ vi.mock("electron", () => ({ Menu: {}, nativeImage: {}, Tray: class {} }));
 const { trayMenuTemplate, trayTooltip } = await import("../../src/main/tray");
 const { PendingAlerts } = await import("../../src/main/pending-alerts");
 
-const actions = { open: vi.fn(), openMate: vi.fn(), startMate: vi.fn(async () => {}), mateStatus: vi.fn(), openRoute: vi.fn(), quit: vi.fn() };
+const actions = { open: vi.fn(), openMate: vi.fn(), startMate: vi.fn(async () => {}), mateStatus: vi.fn(), mateEmergency: vi.fn(async () => {}), openRoute: vi.fn(), quit: vi.fn() };
 const labels = (items: ReturnType<typeof trayMenuTemplate>) => items.filter((i) => i.type !== "separator").map((i) => i.label);
 
 describe("트레이", () => {
@@ -19,10 +19,17 @@ describe("트레이", () => {
       "  오늘 자동 실행 3회",
       "Mate 인박스 열기 (새 제안 2건)",
       "Mate 대화 열기",
+      "🛑 Mate 비상 정지",
       "끝내기 (Mate 실행기는 계속 돎)",
     ]);
     items.find((i) => i.label?.startsWith("Mate 인박스"))!.click!({} as never, undefined, {} as never);
     expect(actions.openMate).toHaveBeenCalledWith("inbox");
+    items.find((i) => i.label === "🛑 Mate 비상 정지")!.click!({} as never, undefined, {} as never);
+    expect(actions.mateEmergency).toHaveBeenCalled();
+    // 잠겨 있으면 비상 정지 대신 잠김을 보이고, 누르면 Mate를 연다 (해제는 Mate 앱에서만)
+    const locked = labels(trayMenuTemplate({ ...status, locked: true }, actions, now));
+    expect(locked).toContain("🔒 Mate 잠김 (비상 정지) — Mate 앱에서 해제");
+    expect(locked).not.toContain("🛑 Mate 비상 정지");
   });
 
   it("실행기가 꺼져 있으면 시작 메뉴를 보이고, Mate가 꺼져 있으면 열기·끝내기만", () => {

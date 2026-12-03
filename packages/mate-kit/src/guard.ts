@@ -13,6 +13,11 @@ import { isToolGrant } from "./shared";
  */
 export type CommandVerdict = { allowed: true } | { allowed: false; reason: string; grantable?: string };
 
+/** dev: 개발 모드 (고치기 작업 공간에서 빌드·테스트·설치 명령 허용, MATE_ENV.dev) */
+export interface CommandMode {
+  dev?: boolean;
+}
+
 /** 인자와 상관없이 읽기만 하는 명령 */
 const READ_ONLY = new Set([
   "ls", "cat", "head", "tail", "wc", "grep", "rg", "pwd", "echo", "date", "which", "whoami", "uname",
@@ -39,12 +44,12 @@ const HARMLESS_REDIRECT = /[12]?>\s*\/dev\/null|2>&1/g;
  * @param grants 사용자가 그 임무에 허용한 명령 이름 (예: curl). 허용해도 리다이렉트·명령 치환은 여전히 막고,
  *   curl·wget은 파일 쓰기·데이터 보내기 옵션을 막는다 (읽어 오기만 허용)
  */
-export function checkCommand(command: string, grants: readonly string[] = []): CommandVerdict {
+export function checkCommand(command: string, grants: readonly string[] = [], mode: CommandMode = {}): CommandVerdict {
   const split = splitCommand(command.replace(HARMLESS_REDIRECT, " "));
   if ("reason" in split) return deny(split.reason);
   if (split.segments.length === 0) return deny("빈 명령입니다");
   for (const words of split.segments) {
-    const verdict = checkSegment(words, grants);
+    const verdict = checkSegment(words, grants, mode);
     if (!verdict.allowed) return verdict;
   }
   return { allowed: true };
@@ -105,7 +110,7 @@ export function splitCommand(command: string): { segments: string[][] } | { reas
 const SHELL_PREFIX = new Set(["do", "then", "else", "elif", "if", "while", "until", "!", "{"]);
 const SHELL_END = new Set(["done", "fi", "}"]);
 
-function checkSegment(segment: string[], grants: readonly string[]): CommandVerdict {
+function checkSegment(segment: string[], grants: readonly string[], mode: CommandMode = {}): CommandVerdict {
   let words = segment;
   while (words.length > 0 && SHELL_PREFIX.has(words[0]!)) words = words.slice(1);
   // `for 이름 in 낱말…`은 값만 늘어놓는 머리다 (명령 치환은 splitCommand에서 이미 막았다)
@@ -115,6 +120,12 @@ function checkSegment(segment: string[], grants: readonly string[]): CommandVerd
   const name = cmd.replace(/\.exe$/i, "");
   if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(name)) return deny("환경 변수를 바꿔 실행할 수 없습니다");
   if (READ_ONLY.has(name)) return { allowed: true };
+  const system = checkSystem(name, args);
+  if (system) return system;
+  if (mode.dev) {
+    const dev = checkDev(name, args);
+    if (dev) return dev;
+  }
   switch (name) {
     case "find":
       return args.some((a) => /^-(delete|exec|execdir|ok|okdir|fprint|fprint0|fprintf|fls)$/.test(a))
@@ -205,4 +216,82 @@ function checkGh(args: string[]): CommandVerdict {
 
 function deny(reason: string): CommandVerdict {
   return { allowed: false, reason };
+}
+
+// ───────────────────────── PC 상태 보기 (늘 허용, 읽기만) ─────────────────────────
+
+/** 인자와 상관없이 PC 상태를 읽기만 하는 명령 (실행 중인 프로그램·자원·네트워크) */
+const SYSTEM_READ = new Set([
+  "ps", "pgrep", "uptime", "free", "vm_stat", "nproc", "lscpu", "lsblk", "lsof", "hostname", "sw_vers", "id", "w", "who",
+  "tasklist", "systeminfo", "netstat", "ss", "ver", "getconf", "arch", "sensors", "iostat", "vmstat", "mpstat",
+]);
+
+/**
+ * PC 상태 보기 명령 (docs/MATE-REMOTE-CONTROL.md 1단계). 설정을 바꾸는 옵션이 있는 명령은 보기 옵션만 허용한다.
+ * 해당하지 않는 이름이면 undefined (다음 규칙으로)
+ */
+function checkSystem(name: string, args: string[]): CommandVerdict | undefined {
+  const lower = name.toLowerCase();
+  if (SYSTEM_READ.has(lower)) return { allowed: true };
+  switch (lower) {
+    case "top":
+      // 화면을 붙잡지 않는 한 번 찍기만 (리눅스 -b, macOS -l)
+      return args.some((a) => /^-(b|bn\d*|l)$/.test(a) || a === "-l1") ? { allowed: true } : deny("top은 한 번 찍기(-b -n 1, macOS -l 1)만 쓸 수 있습니다");
+    case "ipconfig":
+      return args.every((a) => /^\/all$/i.test(a)) ? { allowed: true } : deny("ipconfig는 보기(/all)만 쓸 수 있습니다");
+    case "ifconfig":
+      return args.every((a) => a === "-a" || a === "-l") ? { allowed: true } : deny("ifconfig는 보기만 쓸 수 있습니다");
+    case "ip":
+      return /^(a|addr|address|l|link|r|route|n|neigh)$/.test(args[0] ?? "") && (args.length === 1 || /^(show|list|ls)$/.test(args[1] ?? ""))
+        ? { allowed: true }
+        : deny("ip는 보기(ip addr, ip route …)만 쓸 수 있습니다");
+    case "sysctl":
+      return args.some((a) => a === "-w" || a.includes("=")) ? deny("sysctl은 읽기만 쓸 수 있습니다") : { allowed: true };
+    case "nvidia-smi":
+      return args.every((a) => /^(-q|-L|--query.*|--format=.*|-l|\d+)$/.test(a)) ? { allowed: true } : deny("nvidia-smi는 보기 옵션만 쓸 수 있습니다");
+    default:
+      return undefined;
+  }
+}
+
+// ───────────────────────── 개발 모드 (고치기 작업 공간) ─────────────────────────
+
+/** 개발 모드에서도 막는 하위 명령: 밖으로 내보내기·계정·전역 설정 */
+const PKG_DENY = /^(publish|unpublish|login|logout|adduser|owner|token|deprecate|access|team|org|dist-tag|profile|star|unstar)$/;
+
+const DEV_RUNNERS = new Set([
+  "npx", "pnpx", "bunx", "node", "deno", "tsx", "ts-node", "python", "python3", "py", "pytest", "uv", "poetry", "pipenv",
+  "go", "rustc", "mvn", "mvnw", "gradle", "gradlew", "make", "cmake", "ninja", "javac", "java", "tsc", "eslint", "prettier",
+  "jest", "vitest", "mocha", "ruby", "bundle", "rake", "php", "composer", "swift", "kotlinc", "dart", "flutter",
+]);
+
+const GIT_DEV = new Set(["add", "commit", "checkout", "switch", "restore", "stash", "branch", "reset", "merge", "mv", "rm", "init", "tag", "cherry-pick", "revert", "apply"]);
+
+/**
+ * 개발 모드에서 더 허용하는 명령 (docs/MATE-REMOTE-CONTROL.md 2단계). 고치기 임무의 작업 공간(git worktree·폴더 복사본)에서
+ * 빌드·테스트·설치를 돌릴 수 있게 한다. 밖으로 내보내기(publish·push)와 계정·전역 설정은 막는다.
+ * 해당하지 않는 이름이면 undefined
+ */
+function checkDev(name: string, args: string[]): CommandVerdict | undefined {
+  const base = name.replace(/^\.[\\/]/, "").replace(/\.(cmd|bat|sh)$/i, "").toLowerCase();
+  if (["npm", "pnpm", "yarn", "bun"].includes(base)) {
+    const sub = args.find((a) => !a.startsWith("-")) ?? "";
+    if (PKG_DENY.test(sub)) return deny(`${base} ${sub}은(는) 개발 모드에서도 쓸 수 없습니다 (밖으로 내보내기·계정)`);
+    if (sub === "config" && args.some((a) => /^(set|delete|edit)$/.test(a))) return deny(`${base} config 바꾸기는 쓸 수 없습니다`);
+    if (args.some((a) => a === "-g" || a === "--global")) return deny("전역(-g) 설치는 쓸 수 없습니다");
+    return { allowed: true };
+  }
+  if (base === "pip" || base === "pip3") {
+    if (args.some((a) => a === "--user" || a === "--target" || a.startsWith("--prefix"))) return deny("pip은 작업 공간 안(가상 환경)에만 설치할 수 있습니다");
+    return { allowed: true };
+  }
+  if (base === "cargo") return PKG_DENY.test(args[0] ?? "") || args[0] === "install" ? deny(`cargo ${args[0]}은(는) 쓸 수 없습니다`) : { allowed: true };
+  if (base === "dotnet") return args[0] === "nuget" || args[0] === "tool" ? deny(`dotnet ${args[0]}은(는) 쓸 수 없습니다`) : { allowed: true };
+  if (base === "git") {
+    const rest = args[0] === "-C" ? args.slice(2) : args;
+    if (GIT_DEV.has(rest[0] ?? "")) return { allowed: true };
+    return undefined;
+  }
+  if (DEV_RUNNERS.has(base)) return { allowed: true };
+  return undefined;
 }
