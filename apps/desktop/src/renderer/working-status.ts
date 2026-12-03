@@ -40,6 +40,23 @@ export function currentActivity(items: readonly ChatItem[]): { doing: string; to
   return { doing: "모델 응답을 기다리는 중", tool: false };
 }
 
+/**
+ * 지금 도는 작업이 시작된 시각: 마지막으로 끝난 응답 뒤의 첫 사용자 메시지를 보낸 때.
+ * 화면이 작업을 처음 본 때가 아니라 이 시각으로 세야, 다른 세션에 갔다 돌아와도(화면을 다시 만들어도) 시간이 이어진다.
+ * - 끝난 응답: 다 받은 assistant 중 도구를 부르려고 멈춘 것(toolUse)이 아닌 것
+ * - 작업 중에 더 보낸 메시지(steer)는 시작 시각을 바꾸지 않는다
+ * - 시각을 모르거나(옛 Pi) 앞날이면 undefined → 부르는 쪽이 화면을 연 때부터 센다
+ */
+export function runStartedAt(items: readonly ChatItem[], now: number): number | undefined {
+  let start: number | undefined;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i]!;
+    if (item.kind === "assistant" && item.done && item.stopReason !== "toolUse") break;
+    if (item.kind === "user") start = item.at;
+  }
+  return start !== undefined && start <= now ? start : undefined;
+}
+
 export function workingStatus(items: readonly ChatItem[], startedAt: number, lastActivityAt: number, now: number): WorkingStatus {
   const { doing, tool } = currentActivity(items);
   const status: WorkingStatus = { doing, elapsed: formatDuration(now - startedAt) };
