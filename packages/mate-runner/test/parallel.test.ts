@@ -53,7 +53,8 @@ describe("임무 동시 실행", () => {
     for (const id of ["a", "b", "c"]) await addRequest(paths, id);
     await runner.start();
     await until(() => started.length === 2);
-    expect(started).toEqual(["a", "b"]);
+    // 둘은 함께 출발하므로 Pi를 먼저 부르는 쪽은 그때그때 다르다 (준비가 비동기라서). 순서가 아니라 어떤 둘인지 본다
+    expect([...started].sort()).toEqual(["a", "b"]);
     let state = await loadState(paths);
     expect(state.running?.map((r) => r.dutyId).sort()).toEqual(["a", "b"]);
     expect(state.waiting).toEqual(["c"]);
