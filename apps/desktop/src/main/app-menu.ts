@@ -86,6 +86,7 @@ export function appMenuTemplate(platform: NodeJS.Platform, actions: MenuActions)
         item("activity", "활동·작업 기록"),
         { type: "separator" },
         item("theme", "화면 테마…"),
+        item("remote-web", "원격 접속 (브라우저)…"),
         { type: "separator" },
         { role: "zoomIn", label: "크게" },
         { role: "zoomOut", label: "작게" },

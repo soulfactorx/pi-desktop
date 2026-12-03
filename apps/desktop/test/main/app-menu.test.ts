@@ -6,7 +6,7 @@ const noop = { command: () => {}, openUrl: () => {}, about: () => {} };
 
 /** 메뉴 명령 id를 어디서 처리하는지 (App.tsx, Workspace.tsx의 menuRef, 명령 팔레트 id) */
 const HANDLED = {
-  app: ["tab-new", "tab-close", "app-update", "activity", "report-issue", "report-pick", "theme"],
+  app: ["tab-new", "tab-close", "app-update", "activity", "report-issue", "report-pick", "theme", "remote-web"],
   workspaceSpecial: ["find", "palette", "folder-pick", "new-folder", "pi-providers", "pi-settings", "model", "thinking"],
   palette: [
     "session-new-here",
@@ -70,10 +70,10 @@ describe("웹 메뉴 (WEB_MENU)", () => {
     for (const id of webMenuCommandIds()) expect(desktop.has(id), id).toBe(true);
   });
 
-  it("웹에서 쓸 수 없는 앱 업데이트·세션 옮기기(파일 저장·열기) 말고는 데스크톱 메뉴의 명령을 모두 담는다", () => {
+  it("웹에서 쓸 수 없는 앱 업데이트·세션 옮기기(파일 저장·열기)·원격 접속 설정 말고는 데스크톱 메뉴의 명령을 모두 담는다", () => {
     const web = new Set(webMenuCommandIds());
     const missing = menuCommandIds(appMenuTemplate("linux", noop)).filter((id) => !web.has(id));
-    expect(missing).toEqual(["session-export", "session-import", "app-update"]);
+    expect(missing).toEqual(["session-export", "session-import", "remote-web", "app-update"]);
   });
 
   it("묶음마다 항목이 있다", () => {

@@ -15,6 +15,7 @@ import { CopyStore } from "./copies";
 import { ActionLog } from "./action-log";
 import { ErrorRing, reportSystemInfo } from "./report-info";
 import { Updater } from "./updater";
+import { RemoteWebService } from "./remote-web";
 import { appMenuTemplate } from "./app-menu";
 import { ReplayCollector } from "./replay-collector";
 import { agentVersion } from "./agent-build";
@@ -257,6 +258,8 @@ function workspaceMenu(): MenuItemConstructorOptions {
 }
 
 let updaterRef: Updater | undefined;
+/** 원격 웹 접속 서버 (remote-web.ts). 앱을 끝내면 끈다 */
+let remoteWeb: RemoteWebService | undefined;
 
 /**
  * 문제 알리기 창을 연다 (화면의 Shell이 띄운다, renderer/ReportLayer.tsx). Agent·Mate 메뉴에서도 부른다.
@@ -461,6 +464,19 @@ app.whenReady().then(() => {
     return true;
   });
   workspaces.start();
+  // 원격 웹 접속 (remote-web.ts, 설계 §5.12): 휴대폰·다른 PC의 브라우저로 이 PC를 쓴다. 켜 두었으면 지금 띄운다
+  remoteWeb = new RemoteWebService({
+    userData: app.getPath("userData"),
+    bundleDir: app.isPackaged ? join(process.resourcesPath, "pi-web") : resolve(app.getAppPath(), "../../out/pi-web"),
+    ...(app.isPackaged ? { appResources: process.resourcesPath } : {}),
+    agentScript: script,
+    execPath: process.execPath,
+    changed: (state) => sendToRenderer(IpcChannels.remoteWebChanged, state),
+  });
+  ipcMain.handle(IpcChannels.remoteWebState, () => remoteWeb!.state());
+  ipcMain.handle(IpcChannels.setRemoteWeb, (_event, patch: unknown) => remoteWeb!.update(patch && typeof patch === "object" ? patch : {}));
+  ipcMain.handle(IpcChannels.rotateRemoteWebToken, () => remoteWeb!.rotateToken());
+  remoteWeb.start();
   // 리눅스: PC를 켤 때 자동 시작 항목이 지금 AppImage를 가리키게 한다 (업데이트로 파일 이름이 바뀌면 옛 경로가 남는다)
   void repairLinuxAutostart().catch(() => undefined);
   // 로그인할 때 뜬 실행은 창 없이 트레이에만 (실행기는 위의 start가 띄우고, 여기서 한 번 더 확인한다)
@@ -553,4 +569,5 @@ app.on("will-quit", () => {
   terminals.dispose();
   hosts?.dispose();
   workspaces.dispose();
+  remoteWeb?.dispose();
 });

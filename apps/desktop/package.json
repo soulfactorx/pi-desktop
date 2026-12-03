@@ -20,7 +20,7 @@
     "build:web": "npm run build -w @pi-desktop/host-agent && node scripts/build-web.mjs",
     "typecheck": "tsc -p tsconfig.node.json && tsc -p tsconfig.web.json",
     "test": "vitest run",
-    "dist": "node ../../scripts/third-party-notices.mjs && npm run build -w @pi-desktop/host-agent && npm run build && electron-builder --config electron-builder.yml --publish never",
+    "dist": "node ../../scripts/third-party-notices.mjs && npm run build -w @pi-desktop/host-agent && npm run build && node ../../scripts/build-web.mjs && electron-builder --config electron-builder.yml --publish never",
     "start:all": "npm run build && electron ."
   },
   "dependencies": {
@@ -48,6 +48,7 @@
     "electron": "44.9.1",
     "electron-builder": "^26.15.3",
     "electron-vite": "^6.0.0",
+    "qrcode-generator": "^2.0.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-markdown": "^10.1.0",
