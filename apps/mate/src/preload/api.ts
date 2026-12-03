@@ -18,6 +18,7 @@ export function createMateApi(ipcRenderer: IpcRenderer): MateApi {
     emergencyStop: () => ipcRenderer.invoke(IpcChannels.emergencyStop),
     emergencyUnlock: (phrase) => ipcRenderer.invoke(IpcChannels.emergencyUnlock, phrase),
     pcLog: () => ipcRenderer.invoke(IpcChannels.pcLog),
+    telegramRetry: () => ipcRenderer.invoke(IpcChannels.telegramRetry),
     restoreTrash: (id) => ipcRenderer.invoke(IpcChannels.restoreTrash, id),
     emptyTrash: (ids) => ipcRenderer.invoke(IpcChannels.emptyTrash, ids),
     applyInstall: (itemId) => ipcRenderer.invoke(IpcChannels.applyInstall, itemId),

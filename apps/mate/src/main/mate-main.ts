@@ -1,4 +1,4 @@
-import { app, dialog, ipcMain, Notification, shell, type BrowserWindow } from "electron";
+import { app, dialog, ipcMain, Notification, session, shell, type BrowserWindow } from "electron";
 import { addTrayAlert, showAppNotification } from "../../../desktop/src/main/app-notification";
 import { mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -19,6 +19,7 @@ import {
   type MateConfig,
   readLock,
   writeLock,
+  parseResolvedProxy,
 } from "@pi-desktop/mate-runner";
 import {
   IpcChannels,
@@ -215,9 +216,21 @@ export function createMateMain(ctx: MateMainContext): MateMain {
    * 토큰이 있는데 이 PC에서 풀 수 없으면(다른 PC가 저장한 토큰) 그 PC가 넘긴 연결을 끄지 않게 아무것도 하지 않는다.
    */
   async function pushTelegramToken(): Promise<void> {
+    // PC의 프록시 설정도 함께 알린다 (텔레그램 프록시 auto, 회사망)
+    await pushSystemProxy().catch(() => undefined);
     const token = (await telegramEnv(runnerStore))[TELEGRAM_TOKEN_ENV];
     if (token) await call("setTelegramToken", token);
     else if (!(await runnerStore.config()).telegram.tokenEnc) await call("setTelegramToken", null);
+  }
+
+  /**
+   * PC의 프록시 설정(Windows 인터넷 옵션·macOS 네트워크 설정·PAC)을 Electron으로 알아내 실행기에 알린다.
+   * 실행기는 Node라 OS 프록시 설정을 스스로 읽지 못한다. 원격 호스트는 그 호스트의 망이라 알리지 않는다
+   */
+  async function pushSystemProxy(): Promise<void> {
+    if (isRemote()) return;
+    const resolved = await session.defaultSession.resolveProxy("https://api.telegram.org");
+    await call("setSystemProxy", parseResolvedProxy(resolved) ?? null);
   }
 
   async function launchFor(hostId: string) {
@@ -402,6 +415,12 @@ export function createMateMain(ctx: MateMainContext): MateMain {
     ipcMain.handle(IpcChannels.emergencyStop, () => call("emergencyStop", "app"));
     forward(IpcChannels.emergencyUnlock, "emergencyUnlock");
     forward(IpcChannels.pcLog, "pcLog");
+    // 휴대폰 연결을 지금 다시 시도한다 (PC 프록시 설정을 다시 읽은 뒤)
+    ipcMain.handle(IpcChannels.telegramRetry, async () => {
+      await pushSystemProxy().catch(() => undefined);
+      await call("telegramRetry");
+      return telegramView(runnerStore);
+    });
     forward(IpcChannels.restoreTrash, "restoreTrash");
     forward(IpcChannels.emptyTrash, "emptyTrash");
     forward(IpcChannels.applyInstall, "applyInstall");

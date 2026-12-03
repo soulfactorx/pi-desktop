@@ -1811,3 +1811,14 @@ img.zoomable {
   background: var(--panel);
   box-shadow: 0 12px 40px rgb(0 0 0 / 35%);
 }
+
+.banner.warn {
+  border-color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+}
+
+.phone-offline .row {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}

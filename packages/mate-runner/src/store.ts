@@ -117,6 +117,8 @@ function normalizeTelegram(raw: unknown): MateConfig["telegram"] {
     allowFix: t.allowFix === true,
     mirrorApp: t.mirrorApp === true,
     ...(typeof t.mirrorAppSince === "number" ? { mirrorAppSince: t.mirrorAppSince } : {}),
+    proxyMode: t.proxyMode === "none" || t.proxyMode === "manual" ? t.proxyMode : "auto",
+    ...(str(t.proxy) && /^https?:\/\/[^\s/]+(:\d+)?\/?$/i.test(str(t.proxy)!) ? { proxy: str(t.proxy) } : {}),
   };
 }
 

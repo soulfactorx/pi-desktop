@@ -134,6 +134,9 @@ export async function telegramView(store: TelegramStore, now = Date.now()): Prom
     ...(t.pairingCode && t.pairingExpires && t.pairingExpires > now && !paired ? { pairingCode: t.pairingCode, pairingExpires: t.pairingExpires } : {}),
     ...(state.lastPollAt ? { lastPollAt: state.lastPollAt } : {}),
     ...(state.lastError ? { lastError: state.lastError } : {}),
+    ...(state.failures ? { failures: state.failures } : {}),
+    ...(state.nextRetryAt ? { nextRetryAt: state.nextRetryAt } : {}),
+    ...(state.proxy ? { proxy: state.proxy } : {}),
     keychain: safeStorage.isEncryptionAvailable(),
   };
 }

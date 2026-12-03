@@ -1,3 +1,4 @@
+import { maskProxy, resolveProxy, retryDelayMs, TELEGRAM_HOST } from "./proxy";
 import { lockMessage, readLock } from "../emergency";
 import { readChat, readInbox, type ChatLine, type InboxItem } from "@pi-desktop/mate-kit";
 import { runCommand, freshItems } from "../chat/commands";
@@ -27,7 +28,7 @@ import {
   shouldNotify,
   type Command,
 } from "./messages";
-import { TelegramApi, type TgUpdate } from "./telegram-api";
+import { TELEGRAM_API_ENV, TelegramApi, type TgUpdate } from "./telegram-api";
 import { mateDefault, mateTunables } from "../tunables";
 
 /** 실행기가 쓰는 휴대폰 연결 상태 (Mate 홈 remote.json). 앱은 읽기만 한다 */
@@ -48,6 +49,11 @@ export interface RemoteState {
   chatSent: Record<string, { messageId: number; at: number }>;
   lastPollAt?: number;
   lastError?: string;
+  /** 잇달아 실패한 횟수와 다음 재시도 시각 (막힌 네트워크면 간격을 늘린다, proxy.ts retryDelayMs) */
+  failures?: number;
+  nextRetryAt?: number;
+  /** 지금 쓰는 프록시 (계정은 가림). 바로 접속이면 없음 */
+  proxy?: string;
 }
 
 // 한 번에 보내는 알림 수는 설정으로 꺼냈다 (telegram.maxSendPerCycle). 롱 폴링 시간은 읽기 전용 (telegram.pollTimeoutSec)
@@ -99,7 +105,36 @@ export class TelegramRemote {
     private readonly now: () => number = Date.now,
     apiBase?: string,
   ) {
-    this.api = new TelegramApi(token, apiBase);
+    this.api = new TelegramApi(token, apiBase, () => this.proxyUrl);
+    this.apiHost = hostOf(apiBase ?? process.env[TELEGRAM_API_ENV]);
+  }
+
+  /** 접속하는 텔레그램 API 호스트 (프록시를 고를 때) */
+  private readonly apiHost: string;
+  /** PC의 프록시 설정 (앱이 Electron으로 알아내 실행기에 알려 준다). auto일 때 쓴다 */
+  systemProxy: string | undefined;
+  /** 이번에 쓰는 프록시 (cycle마다 설정으로 정한다) */
+  private proxyUrl: string | undefined;
+  /** 재시도를 기다리는 중이면 깨운다 (앱의 "지금 다시 시도") */
+  private wakeRetry: (() => void) | undefined;
+
+  /** 기다리지 않고 지금 다시 시도한다 */
+  retryNow(): void {
+    this.wakeRetry?.();
+  }
+
+  private waitRetry(ms: number): Promise<void> {
+    return new Promise((resolve) => {
+      const timer = setTimeout(done, ms);
+      function done() {
+        clearTimeout(timer);
+        resolve();
+      }
+      this.wakeRetry = () => {
+        this.wakeRetry = undefined;
+        done();
+      };
+    });
   }
 
   start(): void {
@@ -116,20 +151,35 @@ export class TelegramRemote {
     this.abort.abort();
   }
 
+  /**
+   * 받기·보내기를 되풀이한다. 실패하면 간격을 늘려 다시 한다: 처음엔 5초부터 두 배씩, 다섯 번 넘게 잇달아 실패하면
+   * 막힌 네트워크(회사망 등)로 보고 15분, 열 번이 넘으면 30분마다 (retryDelayMs). 같은 오류는 기록에 한 번만 남긴다.
+   * 앱의 "지금 다시 시도"(retryNow)는 기다리지 않고 바로 한다.
+   */
   private async loop(): Promise<void> {
-    let backoff = 5_000;
+    let failures = 0;
+    let lastLogged = "";
     while (!this.stopped) {
       try {
         const active = await this.cycle();
-        backoff = 5_000;
+        if (failures > 0) {
+          this.log(`telegram reconnected after ${failures} failures`);
+          failures = 0;
+          lastLogged = "";
+          await this.patchState({ failures: undefined, nextRetryAt: undefined }).catch(() => undefined);
+        }
         if (!active) await sleep(15_000);
       } catch (error) {
         if (this.stopped) break;
+        failures += 1;
         const message = (error as Error).message;
-        this.log(`telegram error ${message}`);
-        await this.patchState({ lastError: message }).catch(() => undefined);
-        await sleep(backoff);
-        backoff = Math.min(backoff * 2, 120_000);
+        const delay = retryDelayMs(failures);
+        if (message !== lastLogged || failures === 6 || failures === 11) {
+          this.log(`telegram error (${failures}회째, 다음 ${Math.round(delay / 1000)}초 뒤) ${message}`);
+          lastLogged = message;
+        }
+        await this.patchState({ lastError: message, failures, nextRetryAt: this.now() + delay }).catch(() => undefined);
+        await this.waitRetry(delay);
       }
     }
   }
@@ -138,6 +188,12 @@ export class TelegramRemote {
   async cycle(pollTimeoutSec = POLL_TIMEOUT_SEC): Promise<boolean> {
     const config = await loadConfig(this.paths);
     if (!config.telegram.enabled) return false;
+    const proxy = resolveProxy(config.telegram, process.env, this.systemProxy, this.apiHost);
+    if (proxy !== this.proxyUrl) {
+      this.proxyUrl = proxy;
+      this.log(`telegram proxy ${maskProxy(proxy) ?? "없음 (바로 접속)"}`);
+      await this.patchState({ proxy: maskProxy(proxy) });
+    }
     let state = await this.syncEpoch(config);
     if (!state.botName) {
       const me = await this.api.getMe();
@@ -414,6 +470,14 @@ export class TelegramRemote {
 
   private async dutyNames(): Promise<Map<string, string>> {
     return new Map<string, string>([[OBSERVER_DUTY_ID, OBSERVER_NAME], ...(await listDuties(this.paths)).map((d) => [d.id, d.name] as [string, string])]);
+  }
+}
+
+function hostOf(base: string | undefined): string {
+  try {
+    return base ? new URL(base).hostname : TELEGRAM_HOST;
+  } catch {
+    return TELEGRAM_HOST;
   }
 }
 

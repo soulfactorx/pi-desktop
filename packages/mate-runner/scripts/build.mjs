@@ -13,4 +13,6 @@ await build({
   target: "node22",
   sourcemap: "linked",
   logLevel: "warning",
+  // 묶은 CommonJS 의존성(텔레그램 프록시의 undici)이 node 내장 모듈을 require로 부른다. ESM 번들에는 require가 없어 만들어 준다
+  banner: { js: 'import { createRequire as __createRequire } from "node:module"; const require = __createRequire(import.meta.url);' },
 });

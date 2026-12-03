@@ -124,6 +124,12 @@ export interface TelegramConfig {
   mirrorApp: boolean;
   /** mirrorApp을 켠 시각. 그 뒤의 앱 대화만 보낸다 (켜자마자 지난 대화가 쏟아지지 않게) */
   mirrorAppSince?: number;
+  /**
+   * 텔레그램에 접속할 때의 프록시 (remote/proxy.ts). auto: HTTPS_PROXY 환경 변수나 PC의 프록시 설정(앱이 알려 줌)을 따른다,
+   * none: 바로 접속, manual: proxy에 적은 주소 (http://호스트:포트, 계정이 있으면 http://아이디:비밀번호@호스트:포트)
+   */
+  proxyMode: "auto" | "none" | "manual";
+  proxy?: string;
 }
 
 /**
@@ -147,7 +153,7 @@ export const DEFAULT_CONFIG: MateConfig = {
   dailyRunLimit: 20,
   maxCostUsd: 0.5,
   observe: { enabled: false, quietMinutes: 5, dailySuggestionLimit: 5, excluded: [], system: DEFAULT_SYSTEM_OBSERVE },
-  telegram: { enabled: false, pairEpoch: 0, notify: "action", sendDetail: true, allowFix: false, mirrorApp: false },
+  telegram: { enabled: false, pairEpoch: 0, notify: "action", sendDetail: true, allowFix: false, mirrorApp: false, proxyMode: "auto" },
   chatMcpServers: [],
   chatGrants: [],
   desktopNotify: true,

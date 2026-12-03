@@ -70,6 +70,7 @@ export const IpcChannels = {
   emergencyStop: "mate:emergency-stop",
   emergencyUnlock: "mate:emergency-unlock",
   pcLog: "mate:pc-log",
+  telegramRetry: "mate:telegram-retry",
   restoreTrash: "mate:restore-trash",
   emptyTrash: "mate:empty-trash",
   runNow: "mate:run-now",
@@ -142,6 +143,11 @@ export interface TelegramView {
   pairingExpires?: number;
   lastPollAt?: number;
   lastError?: string;
+  /** 잇달아 실패한 횟수와 다음 재시도 시각 (막힌 네트워크면 간격이 15·30분으로 늘어난다) */
+  failures?: number;
+  nextRetryAt?: number;
+  /** 실행기가 지금 쓰는 프록시 (계정은 가림) */
+  proxy?: string;
   /** OS 키체인을 쓸 수 있는지 (없으면 토큰을 저장할 수 없음) */
   keychain: boolean;
 }
@@ -270,6 +276,8 @@ export interface MateApi {
   telegramPair(): Promise<TelegramView>;
   telegramUnpair(): Promise<TelegramView>;
   telegramTest(): Promise<void>;
+  /** 휴대폰 연결을 기다리지 않고 지금 다시 시도한다 */
+  telegramRetry(): Promise<TelegramView>;
   /**
    * Mate에게 말한다 ("/"로 시작하면 명령). answerTo는 Mate 질문에 답할 때 그 질문 줄 id.
    * images는 붙여넣거나 고른 이미지 (4장, 한 장 5MB까지)
