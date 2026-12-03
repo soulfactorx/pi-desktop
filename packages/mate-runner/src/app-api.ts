@@ -71,6 +71,10 @@ export interface MateAppContext {
   clearSystem?: () => Promise<void>;
   /** 실패한 관찰자 실행·시스템 요약 분석을 다시 한다 (실행기 메모리의 상태까지). 다시 할 일 수 */
   retryObservations?: () => Promise<number>;
+  /** PC의 프록시 설정을 알린다 (텔레그램 프록시 auto, remote/proxy.ts) */
+  setSystemProxy?: (url: string | undefined) => void;
+  /** 휴대폰 연결을 지금 다시 시도한다 */
+  telegramRetry?: () => void;
   /** 비상 정지: 잠그고 도는 실행을 끝낸다 (emergency.ts). 없으면 잠금 파일만 쓴다 */
   emergencyStop?: (by: LockSource) => Promise<EmergencyLock>;
 }
@@ -298,6 +302,15 @@ export function mateAppApi(ctx: MateAppContext): MateAppApi {
       setTimeout(ctx.shutdown, 100);
     },
 
+    // 휴대폰 연결: PC 프록시 알리기, 지금 다시 시도
+    setSystemProxy: async (url: unknown) => {
+      ctx.setSystemProxy?.(typeof url === "string" && /^https?:\/\/[^\s]+$/i.test(url) ? url : undefined);
+      return null;
+    },
+    telegramRetry: async () => {
+      ctx.telegramRetry?.();
+      return null;
+    },
     // 비상 정지·잠금 해제 (docs/MATE-REMOTE-CONTROL.md). 해제는 확인 글("잠금 해제")을 그대로 받아야 한다
     lockState: () => readLock(paths),
     emergencyStop: async (by: unknown) => {

@@ -9,10 +9,13 @@
 //   (설계 DESIGN-MATE-REMOTE.md §2.1, Host Agent의 connect와 같은 방식)
 import { execFile } from "node:child_process";
 import { mkdir } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { locatePi } from "../../host-agent/src/pi-locator";
 import { spawnDaemon } from "../../host-agent/src/spawn-daemon";
+import { exportSystemCa } from "../../host-agent/src/system-ca";
+import * as tls from "node:tls";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { runConnect } from "../../host-agent/src/connect";
 import { mateAppApi } from "./app-api";
 import { RunnerServer, socketEnv } from "./rpc-server";
@@ -75,6 +78,13 @@ async function connect(): Promise<void> {
 
 async function daemon(): Promise<void> {
   if (!(await acquirePid(paths))) return;
+  // 사내망 인증서: OS 저장소의 인증서를 실행기 자신의 요청(텔레그램)과 띄우는 Pi가 믿게 한다 (host-agent/system-ca.ts)
+  exportSystemCa(process.env, tls, (pem) => {
+    const file = join(paths.runDir, "system-ca.pem");
+    mkdirSync(paths.runDir, { recursive: true });
+    writeFileSync(file, pem);
+    return file;
+  });
   const runner = new Runner(await options());
   // 앱이 붙는 JSON-RPC 서버 (DESIGN-MATE-REMOTE.md §2). 화면이 쓰는 함수는 app-api에 있다
   const server = new RunnerServer(
@@ -100,6 +110,8 @@ async function daemon(): Promise<void> {
       clearSystem: () => runner.clearSystem(),
       retryObservations: () => runner.retryObservations(),
       emergencyStop: (by) => runner.emergencyStop(by),
+      setSystemProxy: (url) => runner.setSystemProxy(url),
+      telegramRetry: () => runner.telegramRetry(),
     }),
     (message) => void log(paths, message),
   );

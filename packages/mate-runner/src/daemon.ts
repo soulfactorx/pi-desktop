@@ -308,6 +308,7 @@ export class Runner {
     if (!this.telegramToken) return;
     const { paths } = this.options;
     this.remote = new TelegramRemote(paths, this.telegramToken, this.options.exec ?? execCommand, (message) => void log(paths, message), this.chat);
+    this.remote.systemProxy = this.systemProxy;
     this.remote.start();
   }
 
@@ -327,6 +328,22 @@ export class Runner {
     this.chat?.cancelWork();
     await log(paths, `EMERGENCY STOP by=${by} running=${running}`);
     return lock;
+  }
+
+  /** PC의 프록시 설정 (앱이 Electron으로 알아내 알려 준다). 텔레그램 프록시가 auto일 때 쓴다 (remote/proxy.ts) */
+  private systemProxy: string | undefined;
+
+  setSystemProxy(url: string | undefined): void {
+    this.systemProxy = url || undefined;
+    if (this.remote) {
+      this.remote.systemProxy = this.systemProxy;
+      this.remote.retryNow();
+    }
+  }
+
+  /** 휴대폰 연결을 기다리지 않고 지금 다시 시도한다 (앱의 "지금 다시 시도") */
+  telegramRetry(): void {
+    this.remote?.retryNow();
   }
 
   /** 휴대폰 연결(텔레그램 폴링)이 켜져 있는가 */

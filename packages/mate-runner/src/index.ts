@@ -18,3 +18,4 @@ export { addChatRequest, loadChatState, type ChatRequest, type ChatState } from 
 export { lockSourceName, UNLOCK_PHRASE, type EmergencyLock, type LockSource } from "./emergency";
 export type { PcCommandRecord, PcShell } from "./pc-command";
 export { readLock, writeLock } from "./emergency";
+export { maskProxy, parseResolvedProxy } from "./remote/proxy";

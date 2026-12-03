@@ -120,11 +120,43 @@ export function PhoneView({ overview, act, remoteHost }: { overview: Overview; a
             <span className={view.lastError ? "bad-text" : ""}>
               {view.lastError ? `오류: ${view.lastError}` : view.lastPollAt ? `정상 (${relativeTime(view.lastPollAt, now)})` : "확인 중…"}
             </span>
+            <span>프록시</span>
+            <span className="muted">{view.proxy ?? "쓰지 않음 (바로 접속)"}</span>
           </div>
+          {t.enabled && view.lastError && (view.failures ?? 0) >= 3 && (
+            <div className="banner warn phone-offline">
+              <b>이 네트워크에서 텔레그램에 접속할 수 없습니다</b> ({view.failures}번 잇달아 실패)
+              <div className="small-text">
+                회사망이 텔레그램을 막았거나, 프록시를 거쳐야 바깥에 나갈 수 있는 곳일 수 있습니다. 브라우저에서 api.telegram.org가 열리면 아래 프록시를
+                확인하고, 열리지 않으면 이 네트워크에서는 휴대폰 연결을 끄세요 (토큰·짝지은 채팅은 남아 집에서 다시 켜면 바로 이어집니다).
+                <br />
+                실패가 이어지면 재시도 간격을 15분, 30분으로 늘립니다
+                {view.nextRetryAt ? ` · 다음 재시도 ${new Date(view.nextRetryAt).toLocaleTimeString()}` : ""}.
+              </div>
+              <div className="row">
+                <button className="small" onClick={() => run(() => window.mate.telegramRetry())}>
+                  지금 다시 시도
+                </button>
+                <button className="small" onClick={() => save({ enabled: false })}>
+                  휴대폰 연결 끄기
+                </button>
+              </div>
+            </div>
+          )}
           <label className="radio">
             <input type="checkbox" checked={t.enabled} onChange={() => save({ enabled: !t.enabled })} />
             <strong>휴대폰 연결 켜기</strong>
           </label>
+          <ProxyField
+            mode={t.proxyMode}
+            proxy={t.proxy}
+            onSave={(patch) =>
+              run(async () => {
+                await window.mate.saveConfig({ telegram: patch });
+                return window.mate.telegramRetry();
+              })
+            }
+          />
 
           {!view.paired && (
             <div className="pairing">
@@ -197,6 +229,44 @@ export function PhoneView({ overview, act, remoteHost }: { overview: Overview; a
       )}
       <PowerSection overview={overview} act={act} />
     </div>
+  );
+}
+
+/** 텔레그램 프록시 (회사망). 자동: PC 프록시 설정·HTTPS_PROXY, 쓰지 않음, 직접 입력 */
+function ProxyField({
+  mode,
+  proxy,
+  onSave,
+}: {
+  mode: "auto" | "none" | "manual";
+  proxy: string | undefined;
+  onSave: (patch: { proxyMode: "auto" | "none" | "manual"; proxy?: string }) => void;
+}) {
+  const [text, setText] = useState(proxy ?? "");
+  const valid = /^https?:\/\/[^\s/]+(:\d+)?\/?$/i.test(text.trim());
+  return (
+    <fieldset>
+      <legend>프록시 (회사망)</legend>
+      <label className="radio">
+        <input type="radio" checked={mode === "auto"} onChange={() => onSave({ proxyMode: "auto" })} />
+        자동 <span className="muted">(PC의 프록시 설정·HTTPS_PROXY를 따름)</span>
+      </label>
+      <label className="radio">
+        <input type="radio" checked={mode === "none"} onChange={() => onSave({ proxyMode: "none" })} />
+        쓰지 않음 <span className="muted">(바로 접속)</span>
+      </label>
+      <div className="row">
+        <label className="radio">
+          <input type="radio" checked={mode === "manual"} disabled={!valid && mode !== "manual"} onChange={() => valid && onSave({ proxyMode: "manual", proxy: text.trim() })} />
+          직접 입력
+        </label>
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="http://proxy.회사.com:8080" spellCheck={false} />
+        <button className="small" disabled={!valid} onClick={() => onSave({ proxyMode: "manual", proxy: text.trim() })}>
+          저장
+        </button>
+      </div>
+      <div className="muted small-text">계정이 필요한 프록시는 http://아이디:비밀번호@호스트:포트 (Windows 통합 인증(NTLM) 프록시는 지원하지 않습니다)</div>
+    </fieldset>
   );
 }
 
