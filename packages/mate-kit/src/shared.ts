@@ -5,6 +5,10 @@
 export const MATE_ENV = {
   /** 권한 단계. 없으면 확장은 아무것도 막지 않는다 (터미널 pi에 설치한 경우) */
   profile: "PI_DESKTOP_MATE_PROFILE",
+  /** "1"이면 고치기(act) 작업 공간에서 빌드·테스트·설치 명령을 허용한다 (개발 모드) */
+  dev: "PI_DESKTOP_MATE_DEV",
+  /** "1"이면 대화가 PC에서 명령 실행을 제안할 수 있다 (mate_do pc_command, 실행은 사용자 승인 뒤 실행기가 한다) */
+  pc: "PI_DESKTOP_MATE_PC",
   /** 제안을 쌓을 inbox.jsonl 경로 */
   inbox: "PI_DESKTOP_MATE_INBOX",
   dutyId: "PI_DESKTOP_MATE_DUTY",
@@ -59,6 +63,9 @@ export const PERMISSION_OPTIONS = ["허용하고 다시 실행", "허용하지 �
 
 /** 대화가 맡긴 변경을 확인하는 질문의 선택지 */
 export const CONFIRM_OPTIONS = ["바꾸기", "그만"] as const;
+
+/** PC 조작 명령을 실행할지 묻는 선택지 (docs/MATE-REMOTE-CONTROL.md) */
+export const PC_OPTIONS = ["실행", "거절"] as const;
 
 /** mate-guard가 막힌 명령마다 남기는 한 줄 */
 export interface BlockedCommand {

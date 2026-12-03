@@ -1,3 +1,4 @@
+import { EmergencyButton, LockScreen } from "./EmergencyLock";
 import { useCallback, useEffect, useState } from "react";
 import { ScrollTabs } from "./ScrollTabs";
 import type { CurrentHost, Overview, PiSetupView } from "../shared/api";
@@ -151,6 +152,7 @@ export function App() {
           </button>
         </ScrollTabs>
         <div className="runner-status" title={runner.pid ? `실행기 pid ${runner.pid}` : undefined}>
+          {overview.lock ? <span className="chip bad">🔒 잠김</span> : <EmergencyButton act={act} />}
           {overview.config.paused && <span className="chip warn">일시 정지</span>}
           {runner.alive ? (
             <span className="chip ok" title={runningNames.join("\n") || undefined}>
@@ -172,6 +174,7 @@ export function App() {
         </div>
       </header>
       {(actionError ?? error ?? runner.error) && <div className="banner bad">{actionError ?? error ?? runner.error}</div>}
+      {overview.lock && <LockScreen lock={overview.lock} act={act} />}
       {setup && (
         <PiSetupBanner
           setup={setup}

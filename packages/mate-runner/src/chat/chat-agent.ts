@@ -2,7 +2,7 @@ import { packageDirs, packageToolNames } from "@pi-desktop/pi-resources";
 import { watch, type FSWatcher } from "node:fs";
 import { mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
-import { appendChat, appendChatQuestion, CONFIRM_OPTIONS, extensionEntries, isToolGrant, PERMISSION_OPTIONS, readChat, readChatActions, readInbox, type ChatLine } from "@pi-desktop/mate-kit";
+import { appendChat, appendChatQuestion, CONFIRM_OPTIONS, PC_OPTIONS, extensionEntries, isToolGrant, PERMISSION_OPTIONS, readChat, readChatActions, readInbox, type ChatLine } from "@pi-desktop/mate-kit";
 import { applySetting, applyTunable, settingRisk, tunableRisk, writeGuide } from "./settings";
 import { delegateInboxItem } from "../delegate";
 import { isolationDirOf, runPi as defaultRunPi, type PiLaunch } from "../executor";
@@ -13,6 +13,8 @@ import { enableWebSearch, webChoices, webSearchOn, webSetup } from "./web-search
 import { localDateKey } from "../schedule";
 import { CHAT_DUTY_ID, type Duty } from "../types";
 import { askPermission } from "../permission";
+import { lockMessage, readLock, writeLock, type LockSource } from "../emergency";
+import { logPcCommand, normalizeShell, PC_APPROVAL_MS, runPcCommand } from "../pc-command";
 import type { Exec } from "../watchers";
 import { COMMAND_HELP, findDuty, findFolder, instruct, runCommand, type ChatSource, type CommandContext } from "./commands";
 import { chatImagesOf, removeChatImages } from "./chat-images";
@@ -60,6 +62,8 @@ export interface ChatAgentOptions {
   now?: () => number;
   /** 테스트에서 바꿔 끼움 */
   runPi?: typeof defaultRunPi;
+  /** 비상 정지 (실행기가 잠그고 모든 실행을 끝낸다). 없으면 잠금 파일만 쓴다 */
+  onEmergency?: (by: LockSource) => Promise<void>;
 }
 
 const TICK_MS = Number(process.env.PI_DESKTOP_MATE_CHAT_TICK_MS) || mateDefault<number>("chat.tickMs");
@@ -118,6 +122,29 @@ export class ChatAgent {
     this.abort.abort();
   }
 
+  /** 비상 정지: 답하던 Pi를 끝내고 기다리던 말을 버린다 (대화 담당은 계속 돌아 "잠겨 있다"고 답한다) */
+  cancelWork(): void {
+    this.queue = [];
+    this.abort.abort();
+    this.abort = new AbortController();
+  }
+
+  /** 비상 정지를 지금 한다 (줄을 서지 않는다: 앞의 답을 만드는 중이어도 바로) */
+  async emergency(source: ChatSource): Promise<void> {
+    const by: LockSource = source === "telegram" ? "telegram" : "chat";
+    if (this.options.onEmergency) await this.options.onEmergency(by);
+    else {
+      await writeLock(this.options.paths, by, this.now());
+      this.cancelWork();
+    }
+    this.options.log(`chat emergency stop by=${by}`);
+    await this.say(
+      source,
+      "🛑 비상 정지했어요. 하던 일을 모두 멈췄고 Mate를 잠갔어요. PC 조작·개발 모드·휴대폰 고치기도 껐어요.\n다시 쓰려면 PC의 Mate 앱에서 직접 잠금을 해제하세요 (휴대폰으로는 풀 수 없어요).",
+      "notice",
+    );
+  }
+
   /** 새 대화 줄이 생길 때마다 알린다 (휴대폰으로 바로 보내도록) */
   onLine(listener: (line: ChatLine) => void): () => void {
     this.listeners.add(listener);
@@ -130,6 +157,11 @@ export class ChatAgent {
 
   /** 휴대폰 등 같은 프로세스에서 온 말 */
   submit(request: ChatRequest): void {
+    // 비상 정지는 줄을 서지 않는다
+    if (parseCommand(request.text)?.kind === "emergency") {
+      void this.append({ role: "user", text: request.text, source: request.source }).then(() => this.emergency(request.source));
+      return;
+    }
     this.queue.push(request);
     void this.pump();
   }
@@ -207,6 +239,10 @@ export class ChatAgent {
       track: (dutyId, s) => this.track(dutyId, s),
       source,
       allowFix,
+      emergency: async () => {
+        await this.emergency(source);
+        return "";
+      },
     };
   }
 
@@ -219,6 +255,10 @@ export class ChatAgent {
       await this.append({ role: "user", text: request.text, source: request.source, ...(request.answerTo ? { answerTo: request.answerTo } : {}) });
     }
     const text = request.text.trim();
+    if (parseCommand(text)?.kind === "emergency") return this.emergency(request.source);
+    // 잠겨 있으면 아무것도 하지 않는다 (버튼 답·명령·대화 모두)
+    const lock = await readLock(this.options.paths);
+    if (lock) return void (await this.say(request.source, lockMessage(lock), "notice"));
     if (request.answerTo && (await this.answerPermission(request))) return;
     if (request.answerTo && (await this.answerConfirm(request))) return;
     // 허용 질문에 답하지 않고 다음 말을 했으면 그 질문은 닫는다 (답하지 않은 질문 배지가 계속 남지 않게)
@@ -314,15 +354,26 @@ export class ChatAgent {
       return true;
     }
     const text = request.text.trim();
-    const yes = text === CONFIRM_OPTIONS[0] || /^(예|네|응|바꿔|바꾸기|좋아|(yes|y|ok)(\s|$))/i.test(text);
-    const no = text === CONFIRM_OPTIONS[1] || /^(아니|아뇨|그만|취소|(no|n)(\s|$))/i.test(text);
+    // PC 명령은 [실행] 버튼(또는 "실행")만 승인으로 본다. "응" 같은 말로 실수로 실행되지 않게
+    const pc = confirm.action.action === "pc_command";
+    const yes = pc ? text === PC_OPTIONS[0] : text === CONFIRM_OPTIONS[0] || /^(예|네|응|바꿔|바꾸기|좋아|(yes|y|ok)(\s|$))/i.test(text);
+    const no = pc ? text === PC_OPTIONS[1] || /^(아니|아뇨|거절|취소|그만|(no|n)(\s|$))/i.test(text) : text === CONFIRM_OPTIONS[1] || /^(아니|아뇨|그만|취소|(no|n)(\s|$))/i.test(text);
     if (!yes && !no) return false;
-    if (lines.filter((l) => l.answerTo === question.id && l.role === "user").length > 1) {
+    // PC 명령은 [실행]·[거절]만 답으로 센다 (그 전에 한 말은 모델이 받은 대화일 뿐)
+    const answers = lines.filter((l) => l.answerTo === question.id && l.role === "user" && (!pc || (PC_OPTIONS as readonly string[]).includes(l.text.trim())));
+    if (answers.length > 1) {
       await this.say(request.source, "이미 답한 질문이에요.", "notice");
       return true;
     }
     if (no) {
-      await this.say(request.source, "알겠어요. 바꾸지 않았어요.", "notice");
+      if (pc) await logPcCommand(this.options.paths, { at: this.now(), command: String(confirm.action.command ?? ""), shell: normalizeShell(confirm.action.shell), source: request.source, status: "denied" });
+      await this.say(request.source, pc ? "알겠어요. 실행하지 않았어요." : "알겠어요. 바꾸지 않았어요.", "notice");
+      return true;
+    }
+    // PC 명령 승인은 10분 안에만 (오래된 질문을 나중에 누르는 일을 막는다)
+    if (pc && this.now() - question.at > PC_APPROVAL_MS) {
+      await logPcCommand(this.options.paths, { at: this.now(), command: String(confirm.action.command ?? ""), shell: normalizeShell(confirm.action.shell), source: request.source, status: "expired" });
+      await this.say(request.source, "⏱ 승인을 물은 지 10분이 지나 실행하지 않았어요. 필요하면 다시 말씀해 주세요.", "notice");
       return true;
     }
     const note = await this.doAction(confirm.action, request.source, true).catch((error: Error) => `⚠️ ${error.message}`);
@@ -414,6 +465,7 @@ export class ChatAgent {
           timeoutSec: mateTunables().num("chat.timeoutSec"),
           maxCostUsd: config.maxCostUsd,
           chat: { sessionId: `mate-chat-${this.state.epoch}`, systemPrompt: promptParts.rules, sectionsPath, actionsPath },
+          ...(config.power.pcControl ? { power: { pc: true } } : {}),
           ...(request.images?.length ? { images: request.images } : {}),
         },
         this.abort.signal,
@@ -684,6 +736,8 @@ export class ChatAgent {
         if (risk && !confirmed) return this.askConfirm(action, risk, `설정 항목 ${id} 바꾸기`);
         return applyTunable(id, value === null ? null : typeof value === "boolean" ? String(value) : value);
       }
+      case "pc_command":
+        return this.pcCommand(action, source, confirmed);
       case "pause":
       case "resume":
         await saveConfig(paths, { paused: action.action === "pause" });
@@ -691,6 +745,40 @@ export class ChatAgent {
       default:
         return `⚠️ 모르는 할 일이에요: ${String(action.action)}`;
     }
+  }
+
+  /**
+   * PC 조작 (docs/MATE-REMOTE-CONTROL.md 3단계): 명령 전체를 보여 주고 [실행]/[거절]로 묻는다. 승인하면 실행기가 실행하고 결과를 알린다.
+   * 앱의 휴대폰 탭에서 PC 조작을 켠 경우에만 된다. 대화·휴대폰으로는 켤 수 없다.
+   */
+  private async pcCommand(action: Record<string, unknown>, source: ChatSource, confirmed: boolean): Promise<string> {
+    const { paths } = this.options;
+    const config = await loadConfig(paths);
+    if (!config.power.pcControl) return "⚠️ PC 조작이 꺼져 있어요. PC의 Mate 앱 → 휴대폰 탭에서 보안 안내를 읽고 켤 수 있어요.";
+    const command = typeof action.command === "string" ? action.command.trim() : "";
+    if (!command) return "⚠️ 실행할 명령이 비었어요.";
+    if (command.length > 2000) return "⚠️ 명령이 너무 길어요 (2000자까지).";
+    const shell = normalizeShell(action.shell);
+    const reason = typeof action.reason === "string" ? action.reason.trim().slice(0, 300) : "";
+    if (!confirmed) {
+      await logPcCommand(paths, { at: this.now(), command, shell, source, ...(reason ? { reason } : {}), status: "asked" });
+      const text =
+        `⚠️ 이 PC에서 명령을 실행할까요?\n\n[${shell}]\n${command}\n` +
+        (reason ? `\n이유: ${reason}\n` : "") +
+        "\n명령이 무엇을 하는지 이해할 때만 [실행]을 누르세요. 10분이 지나면 실행하지 않아요. 이상하면 /stop으로 바로 멈출 수 있어요.";
+      const asked = await appendChatQuestion(
+        paths.chat,
+        { text, options: [...PC_OPTIONS], dutyId: CHAT_DUTY_ID, confirm: { action: { ...action, command, shell, ...(reason ? { reason } : {}) }, reason: "PC 명령 실행" } },
+        this.now(),
+      );
+      return asked ? "❓ 위의 질문에서 실행할지 골라 주세요." : "❓ 같은 명령을 묻는 질문이 이미 있어요.";
+    }
+    const record = await runPcCommand(paths, { command, shell, source, ...(reason ? { reason } : {}) }, { now: () => this.now() });
+    this.options.log(`pc command ${record.status} exit=${String(record.exitCode)} source=${source}`);
+    if (record.status !== "ran") return `⛔ ${record.output ?? "실행하지 않았어요"}`;
+    const head = record.exitCode === 0 ? "✅ 실행했어요" : `⚠️ 실행했지만 실패했어요 (종료 코드 ${String(record.exitCode)})`;
+    const secs = record.durationMs !== undefined ? ` · ${(record.durationMs / 1000).toFixed(1)}초` : "";
+    return `${head}${secs}\n[${shell}] ${command}\n\n${record.output || "(출력 없음)"}`;
   }
 
   /** 고치거나 만든 임무를 바로 실행한다 (update_duty·create_duty의 run) */

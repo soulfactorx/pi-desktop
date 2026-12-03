@@ -46,6 +46,8 @@ export interface RunInput {
   maxCostUsd: number;
   /** act: Pi를 띄울 폴더(작업 공간 안)와 write·edit를 허용할 작업 공간 루트 */
   workspace?: { cwd: string; root: string };
+  /** PC 원격 작업 (docs/MATE-REMOTE-CONTROL.md): dev는 act 작업 공간의 개발 명령, pc는 대화의 PC 명령 제안 */
+  power?: { dev?: boolean; pc?: boolean };
   /** Mate 대화 기록 경로 (mate_ask가 질문을 남김) */
   chatPath?: string;
   /** 허용 목록에 없어 막힌 명령을 mate-guard가 남길 파일. 실행이 끝나면 실행기가 읽어 허용을 묻는다 */
@@ -161,6 +163,8 @@ export function piEnv(input: RunInput, profile: MateProfile): Record<string, str
     ...(input.duty.grants?.length ? { [MATE_ENV.grants]: input.duty.grants.join(",") } : {}),
     ...(input.blockedPath ? { [MATE_ENV.blocked]: input.blockedPath } : {}),
     ...(input.packageTools?.length ? { [MATE_ENV.packages]: input.packageTools.join(",") } : {}),
+    ...(input.power?.dev && profile === "act" && input.workspace ? { [MATE_ENV.dev]: "1" } : {}),
+    ...(input.power?.pc && input.chat ? { [MATE_ENV.pc]: "1" } : {}),
   };
 }
 

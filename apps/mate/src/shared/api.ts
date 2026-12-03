@@ -11,6 +11,7 @@ import type {
   RunStatus,
 } from "@pi-desktop/mate-runner/types";
 import type { PiReadiness } from "@pi-desktop/mate-runner/pi-readiness";
+import type { EmergencyLock, PcCommandRecord } from "@pi-desktop/mate-runner/power-types";
 import type { ChatView, DutyDraft, DutyView, InboxView, ObserveView, Overview, RunnerView, TranscriptItem } from "@pi-desktop/mate-runner/view-types";
 
 export type { ChatView, DutyDraft, DutyView, InboxView, ObserveView, Overview, RunnerView, TranscriptItem };
@@ -66,6 +67,9 @@ export const IpcChannels = {
   systemDigest: "mate:system-digest",
   systemClear: "mate:system-clear",
   observeRetry: "mate:observe-retry",
+  emergencyStop: "mate:emergency-stop",
+  emergencyUnlock: "mate:emergency-unlock",
+  pcLog: "mate:pc-log",
   restoreTrash: "mate:restore-trash",
   emptyTrash: "mate:empty-trash",
   runNow: "mate:run-now",
@@ -170,6 +174,12 @@ export interface MateApi {
   systemClear(): Promise<void>;
   /** 실패한 관찰(API 키 만료 등)을 다시 한다. 다시 할 일 수 */
   observeRetry(): Promise<number>;
+  /** 비상 정지: 도는 일을 모두 멈추고 Mate를 잠근다 (docs/MATE-REMOTE-CONTROL.md) */
+  emergencyStop(): Promise<EmergencyLock>;
+  /** 잠금 해제. 확인 글("잠금 해제")을 그대로 넣어야 한다 */
+  emergencyUnlock(phrase: string): Promise<void>;
+  /** PC 조작으로 묻고 실행한 명령 기록 (최근 것부터) */
+  pcLog(): Promise<PcCommandRecord[]>;
   /** 휴지통 항목을 원래 자리로 되살린다 */
   restoreTrash(id: string): Promise<void>;
   /** 휴지통을 비운다 (ids가 없으면 전부). 정말 지운 항목 수 */
@@ -226,7 +236,8 @@ export interface MateApi {
   runNow(id: string): Promise<void>;
   setInbox(ids: string[], status: InboxStatus | undefined): Promise<void>;
   saveConfig(
-    patch: Partial<Omit<MateConfig, "observe" | "telegram">> & {
+    patch: Partial<Omit<MateConfig, "observe" | "telegram" | "power">> & {
+      power?: Partial<MateConfig["power"]>;
       observe?: Partial<MateConfig["observe"]>;
       telegram?: Partial<MateConfig["telegram"]>;
     },

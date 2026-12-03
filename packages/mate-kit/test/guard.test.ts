@@ -111,3 +111,28 @@ describe("도구 허용 이름 (MCP·확장)", () => {
     expect(isGrant("ext__web_search")).toBe(true);
   });
 });
+
+describe("PC 상태 보기와 개발 모드 (docs/MATE-REMOTE-CONTROL.md)", () => {
+  it("실행 중인 프로그램·자원·네트워크 보기는 늘 된다", () => {
+    for (const c of ["ps aux", "tasklist", "tasklist /v", "systeminfo", "ipconfig /all", "ipconfig", "top -bn1", "top -l 1", "uptime", "free -h", "netstat -an", "ip addr", "sysctl hw.memsize", "nvidia-smi -q"]) {
+      expect(checkCommand(c).allowed, c).toBe(true);
+    }
+  });
+
+  it("설정을 바꾸는 옵션은 막는다", () => {
+    for (const c of ["ipconfig /release", "sysctl -w vm.swappiness=10", "ip link set eth0 down", "ifconfig eth0 down", "top", "nvidia-smi -pm 1"]) {
+      expect(checkCommand(c).allowed, c).toBe(false);
+    }
+  });
+
+  it("개발 모드에서만 빌드·테스트·설치를 허용하고, 밖으로 내보내기·전역 설치·push는 막는다", () => {
+    const dev = { dev: true };
+    for (const c of ["npm test", "npm install", "npm run build", "pnpm i", "npx vitest run", "node script.js", "python -m pytest", "pip install -r requirements.txt", "./gradlew test", "go test ./...", "cargo build", "git add .", "git commit -m x", "dotnet test"]) {
+      expect(checkCommand(c, [], dev).allowed, c).toBe(true);
+      if (!c.startsWith("git")) expect(checkCommand(c).allowed, `${c} (개발 모드 아님)`).toBe(false);
+    }
+    for (const c of ["npm publish", "npm install -g x", "yarn login", "pip install --user x", "cargo publish", "git push", "dotnet nuget push x", "rm -rf node_modules"]) {
+      expect(checkCommand(c, [], dev).allowed, c).toBe(false);
+    }
+  });
+});

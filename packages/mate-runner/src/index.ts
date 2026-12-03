@@ -15,3 +15,6 @@ export { delegateInboxItem, requestOneOff } from "./delegate";
 export { loadRemoteState, type RemoteState } from "./remote/telegram-remote";
 export { TELEGRAM_TOKEN_ENV } from "./remote/telegram-api";
 export { addChatRequest, loadChatState, type ChatRequest, type ChatState } from "./chat/chat-agent";
+export { lockSourceName, UNLOCK_PHRASE, type EmergencyLock, type LockSource } from "./emergency";
+export type { PcCommandRecord, PcShell } from "./pc-command";
+export { readLock, writeLock } from "./emergency";

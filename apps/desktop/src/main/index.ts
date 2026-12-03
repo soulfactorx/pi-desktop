@@ -473,6 +473,7 @@ app.whenReady().then(() => {
     },
     openMate: (tab) => workspaces.openRoute({ workspace: "mate", tab }),
     startMate: () => workspaces.ensureMateRunner().then(() => appTray?.refresh()),
+    mateEmergency: () => workspaces.mateEmergency().then(() => appTray?.refresh()),
     mateStatus: () => workspaces.mateStatus(),
     openRoute: (route) => workspaces.openRoute(route),
     // 작업 표시줄에도 새 알림을 보인다 (Windows: 아이콘에 빨간 점, macOS·Linux: 앱 배지 수)

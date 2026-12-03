@@ -1,3 +1,4 @@
+import { lockMessage, readLock } from "../emergency";
 import { readChat, readInbox, type ChatLine, type InboxItem } from "@pi-desktop/mate-kit";
 import { runCommand, freshItems } from "../chat/commands";
 import type { ChatAgent } from "../chat/chat-agent";
@@ -211,6 +212,17 @@ export class TelegramRemote {
   private async handleCommand(command: Command, config: MateConfig, state: RemoteState, replyTo?: number): Promise<void> {
     const chatId = state.chatId!;
     const say = (text: string) => this.api.sendMessage(chatId, text);
+    // 비상 정지는 무엇보다 먼저, 줄을 서지 않고 (emergency.ts)
+    if (command.kind === "emergency") {
+      await this.chat.emergency("telegram");
+      return;
+    }
+    // 잠겨 있으면 상태·도움말·지난 대화 보기 말고는 받지 않는다 (잠금은 PC의 앱에서만 푼다)
+    const lock = await readLock(this.paths);
+    if (lock && !["status", "help", "start", "history"].includes(command.kind)) {
+      await say(lockMessage(lock));
+      return;
+    }
     switch (command.kind) {
       case "start":
       case "help":
@@ -260,6 +272,13 @@ export class TelegramRemote {
   private async handleCallback(id: string, data: string | undefined, messageId: number, config: MateConfig): Promise<void> {
     const state = await loadRemoteState(this.paths);
     const chatId = state.chatId!;
+    // 잠겨 있으면 버튼(적용·맡기기·질문 답)도 받지 않는다
+    const lock = await readLock(this.paths);
+    if (lock) {
+      await this.api.answerCallback(id, "🔒 비상 정지로 잠겨 있어요");
+      await this.api.sendMessage(chatId, lockMessage(lock));
+      return;
+    }
     const option = parseOptionCallback(data);
     if (option) return this.answerOption(id, option, messageId, chatId);
     const cb = parseCallback(data);
