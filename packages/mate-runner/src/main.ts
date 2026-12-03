@@ -59,7 +59,15 @@ async function ensureStarted(): Promise<{ status: "running" | "started" | "faile
     await killRunner(paths, pid!);
   }
   await spawnDaemon(script, process.env);
-  const started = await waitFor(async () => isAlive(await readPid(paths)), 10_000);
+  // pid 파일만이 아니라 새 실행기가 자기 빌드를 상태에 적을 때까지 기다린다. 그 전에 다시 start하면
+  // 옛 빌드로 보고 막 뜬 실행기를 바꿔 버린다 (Windows는 시작할 때 시스템 인증서를 읽느라 그 틈이 길다)
+  const build = await fileHash(script);
+  const started = await waitFor(async () => {
+    const now = await readPid(paths);
+    if (!isAlive(now)) return false;
+    const state = await loadState(paths);
+    return state.pid === now && state.build === build;
+  }, 15_000);
   return { status: started ? "started" : "failed", pid: await readPid(paths) };
 }
 
@@ -79,12 +87,16 @@ async function connect(): Promise<void> {
 async function daemon(): Promise<void> {
   if (!(await acquirePid(paths))) return;
   // 사내망 인증서: OS 저장소의 인증서를 실행기 자신의 요청(텔레그램)과 띄우는 Pi가 믿게 한다 (host-agent/system-ca.ts)
-  exportSystemCa(process.env, tls, (pem) => {
-    const file = join(paths.runDir, "system-ca.pem");
-    mkdirSync(paths.runDir, { recursive: true });
-    writeFileSync(file, pem);
-    return file;
-  });
+  try {
+    exportSystemCa(process.env, tls, (pem) => {
+      const file = join(paths.runDir, "system-ca.pem");
+      mkdirSync(paths.runDir, { recursive: true });
+      writeFileSync(file, pem);
+      return file;
+    });
+  } catch (error) {
+    await log(paths, `system ca export failed ${(error as Error).message}`);
+  }
   const runner = new Runner(await options());
   // 앱이 붙는 JSON-RPC 서버 (DESIGN-MATE-REMOTE.md §2). 화면이 쓰는 함수는 app-api에 있다
   const server = new RunnerServer(
