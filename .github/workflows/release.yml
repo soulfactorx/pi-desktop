@@ -94,6 +94,17 @@ jobs:
         if: env.BUILD_APP == 'true'
         run: npm run dist -w "@pi-desktop/${{ matrix.app }}"
 
+      # macOS: 앱 묶음 전체의 서명(ad-hoc)이 맞는지 본다. 서명이 깨지면 내려받은 앱이 열리지 않는다
+      - name: macOS 서명 확인
+        if: env.BUILD_APP == 'true' && matrix.app == 'desktop' && runner.os == 'macOS'
+        shell: bash
+        run: |
+          for app in apps/desktop/release/mac*/*.app; do
+            echo "== $app"
+            codesign --verify --deep --strict --verbose=2 "$app"
+            codesign -dv "$app" 2>&1 | grep -E "Signature|Identifier|flags"
+          done
+
       - name: 결과물 넘기기
         if: env.BUILD_APP == 'true'
         uses: actions/upload-artifact@v4
