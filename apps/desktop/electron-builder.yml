@@ -66,14 +66,17 @@ extraResources:
       - "!mate/resources/**"
       - "!host-agent/**"
       - "!bin/**"
-  # 웹 서버의 터미널이 쓰는 node-pty. 서버 파일(pi-web/server.mjs) 옆 node_modules에서 찾는다
+  # 웹 서버의 터미널이 쓰는 node-pty. 서버 파일(pi-web/server.mjs) 옆 node_modules에서 찾는다.
+  # 이 설치본의 OS·칩에 맞는 prebuild만 담는다 (${platform}은 빌드하는 OS, ${arch}는 만드는 설치본의 칩).
+  # 다른 OS의 실행 파일(Windows exe·dll·pdb)과 다른 칩의 바이너리를 macOS 앱 안에 두지 않는다
   - from: ../../node_modules/node-pty
     to: pi-web/node_modules/node-pty
     filter:
       - package.json
       - lib/**
       - build/Release/**
-      - prebuilds/**
+      - prebuilds/${platform}-${arch}/**
+      - "!**/*.pdb"
       - LICENSE
   # Linux 창 아이콘 (main/index.ts의 windowIcon). 실행 파일에 아이콘이 없어 창에 직접 준다.
   - from: build/icon.png
