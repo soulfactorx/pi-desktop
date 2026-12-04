@@ -66,14 +66,17 @@ extraResources:
       - "!mate/resources/**"
       - "!host-agent/**"
       - "!bin/**"
-  # 웹 서버의 터미널이 쓰는 node-pty. 서버 파일(pi-web/server.mjs) 옆 node_modules에서 찾는다
+  # 웹 서버의 터미널이 쓰는 node-pty. 서버 파일(pi-web/server.mjs) 옆 node_modules에서 찾는다.
+  # 이 설치본의 OS·칩에 맞는 prebuild만 담는다 (${platform}은 빌드하는 OS, ${arch}는 만드는 설치본의 칩).
+  # 다른 OS의 실행 파일(Windows exe·dll·pdb)과 다른 칩의 바이너리를 macOS 앱 안에 두지 않는다
   - from: ../../node_modules/node-pty
     to: pi-web/node_modules/node-pty
     filter:
       - package.json
       - lib/**
       - build/Release/**
-      - prebuilds/**
+      - prebuilds/${platform}-${arch}/**
+      - "!**/*.pdb"
       - LICENSE
   # Linux 창 아이콘 (main/index.ts의 windowIcon). 실행 파일에 아이콘이 없어 창에 직접 준다.
   - from: build/icon.png
@@ -122,8 +125,13 @@ mac:
       arch: [x64, arm64]
   category: public.app-category.developer-tools
   artifactName: Pi-Desktop-${version}-${arch}.${ext}
-  # Apple Developer ID가 없으므로 서명하지 않는다. 서명이 없으면 macOS 자동 설치가 되지 않아 앱은 내려받을 곳만 알린다.
-  identity: null
+  # Apple Developer ID가 없으므로 ad-hoc 서명("-")만 한다. 서명이 아예 없으면 내려받은 앱(격리 표시)을 macOS가
+  # "더 이상 열 수 없습니다"·"손상되었습니다"로 막고 "그래도 열기"도 주지 않는다 (0.7.59, 맥북 x64).
+  # ad-hoc 서명이면 처음 열 때 "확인되지 않은 개발자"로 막히고 설정 → 개인정보 보호 및 보안 → "그래도 열기"로 연다.
+  # 인증서가 없어 macOS 자동 설치는 여전히 되지 않는다 (앱은 내려받을 곳만 알린다).
+  identity: "-"
+  # ad-hoc 서명은 팀 ID가 없어, 강화된 런타임의 라이브러리 확인이 Electron Framework를 막는다. 공증하지 않으므로 끈다
+  hardenedRuntime: false
 
 linux:
   target:

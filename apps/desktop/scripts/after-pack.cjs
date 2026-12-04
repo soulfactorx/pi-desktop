@@ -24,4 +24,9 @@ exports.default = async function afterPack(context) {
   for (const file of helpers) chmodSync(file, statSync(file).mode | 0o755);
   console.log(`[after-pack] spawn-helper 실행 권한: ${helpers.length}개`);
   if (helpers.length === 0) throw new Error("node-pty spawn-helper를 찾지 못했습니다 (macOS 내장 터미널이 열리지 않습니다)");
+  // 원격 웹 서버의 node-pty 사본은 이 칩의 prebuild만 담는다 (electron-builder.yml). 걸러서 빠졌으면 웹 터미널이 열리지 않는다
+  const webPty = join(resources, "pi-web", "node_modules");
+  if (existsSync(join(resources, "pi-web")) && !helpers.some((file) => file.startsWith(webPty))) {
+    throw new Error("원격 웹 서버의 node-pty spawn-helper를 찾지 못했습니다 (pi-web/node_modules/node-pty/prebuilds)");
+  }
 };
