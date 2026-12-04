@@ -117,8 +117,15 @@ export function PhoneView({ overview, act, remoteHost }: { overview: Overview; a
             <span>휴대폰</span>
             <span>{view.paired ? `연결됨: ${view.chatName}` : "연결 안 됨"}</span>
             <span>실행기 연결</span>
-            <span className={view.lastError ? "bad-text" : ""}>
-              {view.lastError ? `오류: ${view.lastError}` : view.lastPollAt ? `정상 (${relativeTime(view.lastPollAt, now)})` : "확인 중…"}
+            {/* 꺼져 있으면 실행기가 접속하지 않는다. 지난 오류가 남아 있어도 보이지 않는다 */}
+            <span className={t.enabled && view.lastError ? "bad-text" : t.enabled ? "" : "muted"}>
+              {!t.enabled
+                ? "꺼짐 (휴대폰 연결을 켜면 접속합니다)"
+                : view.lastError
+                  ? `오류: ${view.lastError}`
+                  : view.lastPollAt
+                    ? `정상 (${relativeTime(view.lastPollAt, now)})`
+                    : "확인 중…"}
             </span>
             <span>프록시</span>
             <span className="muted">{view.proxy ?? "쓰지 않음 (바로 접속)"}</span>

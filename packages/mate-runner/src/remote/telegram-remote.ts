@@ -162,7 +162,11 @@ export class TelegramRemote {
     while (!this.stopped) {
       try {
         const active = await this.cycle();
-        if (failures > 0) {
+        if (!active) {
+          // 꺼졌으면 재시도하지 않는다. 실패 횟수도 새로 센다 (켜면 처음부터)
+          failures = 0;
+          lastLogged = "";
+        } else if (failures > 0) {
           this.log(`telegram reconnected after ${failures} failures`);
           failures = 0;
           lastLogged = "";
@@ -187,7 +191,14 @@ export class TelegramRemote {
   /** 한 번 돈다: 받은 것 처리 → 보낼 것 보내기. 꺼져 있으면 false */
   async cycle(pollTimeoutSec = POLL_TIMEOUT_SEC): Promise<boolean> {
     const config = await loadConfig(this.paths);
-    if (!config.telegram.enabled) return false;
+    if (!config.telegram.enabled) {
+      // 꺼져 있는 동안은 접속하지 않으므로 지난 오류를 남겨 두지 않는다 (앱이 "오류"로 보이지 않게)
+      const state = await loadRemoteState(this.paths);
+      if (state.lastError !== undefined || state.failures !== undefined || state.nextRetryAt !== undefined) {
+        await this.patchState({ lastError: undefined, failures: undefined, nextRetryAt: undefined });
+      }
+      return false;
+    }
     const proxy = resolveProxy(config.telegram, process.env, this.systemProxy, this.apiHost);
     if (proxy !== this.proxyUrl) {
       this.proxyUrl = proxy;

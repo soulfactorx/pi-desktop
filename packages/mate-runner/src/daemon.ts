@@ -34,6 +34,7 @@ import {
 } from "./store";
 import { isChangeTrigger, type Duty, type MateConfig, type RunRecord, type RunnerState } from "./types";
 import { mateDefault, mateTunables } from "./tunables";
+import { logTime } from "./log-time";
 
 // 테스트에서는 PI_DESKTOP_MATE_TICK_MS로 줄인다
 const TICK_MS = Number(process.env.PI_DESKTOP_MATE_TICK_MS) || mateDefault<number>("runner.tickMs");
@@ -94,7 +95,7 @@ export async function log(paths: MatePaths, message: string): Promise<void> {
     await mkdir(paths.runDir, { recursive: true });
     const size = await stat(paths.log).then((s) => s.size, () => 0);
     if (size > mateTunables().num("runner.logBytes")) await writeFile(paths.log, "", "utf8");
-    await appendFile(paths.log, `${new Date().toISOString()} ${message}\n`, "utf8");
+    await appendFile(paths.log, `${logTime()} ${message}\n`, "utf8");
   } catch {
     // 로그 실패로 실행을 멈추지 않는다
   }

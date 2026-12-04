@@ -22,7 +22,7 @@ import {
   shouldNotify,
 } from "../src/remote/messages";
 import { loadRemoteState, TelegramRemote } from "../src/remote/telegram-remote";
-import { listDuties, loadInboxState, newRunId, saveConfig, saveDuty, writeRun } from "../src/store";
+import { listDuties, loadInboxState, newRunId, saveConfig, saveDuty, writeJsonAtomic, writeRun } from "../src/store";
 
 /** 가짜 Pi가 받은 대화 안내: 규칙과 상태 섹션(파일)을 한 글로 합친다 (실행기는 섹션 파일을 실행 뒤에 지운다) */
 function withSections(input: RunInput): RunInput {
@@ -310,5 +310,15 @@ describe("TelegramRemote", () => {
     await saveConfig(paths, { telegram: { enabled: false } });
     expect(await remote.cycle(0)).toBe(false);
     expect(tg.sent).toEqual([]);
+  });
+
+  it("끄면 지난 접속 오류를 지운다 (앱이 꺼진 연결을 오류로 보이지 않게)", async () => {
+    await writeJsonAtomic(paths.remote, { epoch: 0, sent: {}, chatSent: {}, lastError: "fetch failed (ECONNRESET)", failures: 4, nextRetryAt: clock + 60_000 });
+    await saveConfig(paths, { telegram: { enabled: false } });
+    expect(await remote.cycle(0)).toBe(false);
+    const state = await loadRemoteState(paths);
+    expect(state.lastError).toBeUndefined();
+    expect(state.failures).toBeUndefined();
+    expect(state.nextRetryAt).toBeUndefined();
   });
 });

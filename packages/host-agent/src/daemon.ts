@@ -149,6 +149,7 @@ import { AGENT_VERSION } from "./version";
 import { daemonTunables, useDaemonHome } from "./tunables";
 import { toolTextStore } from "@pi-desktop/agent-kit/tool-texts-store";
 import type { TunableItem } from "@pi-desktop/agent-kit/tunables-core";
+import { logTime } from "./log-time";
 
 export interface DaemonOptions {
   env?: NodeJS.ProcessEnv;
@@ -1209,7 +1210,7 @@ export class AgentDaemon {
 
   private log(message: string): void {
     try {
-      appendFileSync(join(runDir(this.env), "agentd.log"), `${new Date().toISOString()} ${message}\n`);
+      appendFileSync(join(runDir(this.env), "agentd.log"), `${logTime()} ${message}\n`);
     } catch {
       // 로그 실패로 데몬이 죽지 않게 한다.
     }
