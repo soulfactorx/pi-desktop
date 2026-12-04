@@ -82,7 +82,7 @@ function registerPush(push: PushCenter, app: string, scopePath: string): void {
     return push.count;
   });
   hub.override(ShellChannels.pushUnsubscribe, (_event, endpoint: string) => push.unsubscribe(String(endpoint)));
-  hub.override(ShellChannels.pushTest, async () => ({ sent: await push.send({ title: `${app} · 알림 시험`, body: "휴대폰 알림이 잘 옵니다.", url: scopePath }), total: push.count }));
+  hub.override(ShellChannels.pushTest, async () => ({ sent: await push.send({ title: `${app} · 알림 시험`, body: "알림이 잘 옵니다.", url: scopePath }), total: push.count }));
   onBackgroundNotify((note) => {
     void push
       .send({ title: note.title ? `${app} · ${note.title}` : app, url: scopePath, ...(note.body ? { body: note.body } : {}), ...(note.clickId ? { open: `${CLICK_OPEN}${note.clickId}` } : {}) })

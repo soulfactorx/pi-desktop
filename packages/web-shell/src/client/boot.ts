@@ -326,7 +326,7 @@ class ShellUi {
     }
     // 웹 껍데기가 직접 다는 항목: 알림 시험 (앱 메뉴와 상관없이)
     const phone = el("section");
-    phone.append(el("h3", undefined, "휴대폰"));
+    phone.append(el("h3", undefined, "알림"));
     const test = el("button");
     test.type = "button";
     test.setAttribute("role", "menuitem");

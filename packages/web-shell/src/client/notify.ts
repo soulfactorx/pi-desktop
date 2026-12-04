@@ -41,6 +41,16 @@ export function reportVisibility(transport: NotifyTransport): void {
 const NOTIFY_ASKED_KEY = "pi-web-notify-asked";
 const ASK_AGAIN_MS = webDefault("webShell.notifyAskAgainHours") * 60 * 60_000;
 
+/** 휴대폰·태블릿 브라우저인가 (PC 브라우저로 원격 접속한 경우와 알림 글을 다르게 한다) */
+export function isMobileBrowser(ua: string = navigator.userAgent): boolean {
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+}
+
+/** 알림이 뜨는 기기 이름 */
+function deviceName(): string {
+  return isMobileBrowser() ? "휴대폰" : "이 PC";
+}
+
 /**
  * 휴대폰 알림 (웹 푸시). 서비스 워커를 올리고, 알림이 허용되어 있으면 구독을 서버에 보낸다.
  * 처음에는 화면 아래에 "알림 켜기"를 한 번 묻는다 (브라우저는 사용자가 누를 때만 허락 창을 띄운다).
@@ -55,8 +65,8 @@ export async function setupNotifications(transport: NotifyTransport, title: stri
   const card = el("div", "ws-notify-ask");
   card.setAttribute("role", "dialog");
   card.append(
-    el("strong", undefined, "휴대폰 알림을 켤까요?"),
-    el("p", undefined, `${title} 화면을 보고 있지 않을 때도 답·질문(승인 요청)·작업 결과를 휴대폰 알림으로 알려 드려요.`),
+    el("strong", undefined, "알림을 켤까요?"),
+    el("p", undefined, `${title} 화면을 보고 있지 않을 때도 답·질문(승인 요청)·작업 결과를 ${deviceName()} 알림으로 알려 드려요.`),
   );
   const actions = el("div", "ws-dialog-actions");
   const later = el("button", undefined, "나중에");
@@ -83,18 +93,23 @@ export async function setupNotifications(transport: NotifyTransport, title: stri
  */
 export async function checkNotifications(transport: NotifyTransport): Promise<void> {
   if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
-    return showPageNote("이 브라우저는 휴대폰 알림(웹 푸시)을 지원하지 않습니다", 8000);
+    return showPageNote("이 브라우저는 알림(웹 푸시)을 지원하지 않습니다. 같은 네트워크의 http 주소에서는 브라우저가 알림을 막습니다 (Tailscale 주소나 이 기기 안에서 여세요)", 8000);
   }
   let permission = Notification.permission;
   if (permission === "default") permission = await Notification.requestPermission();
   if (permission !== "granted") {
-    return showPageNote("알림이 꺼져 있습니다. 휴대폰 설정 → 애플리케이션 → 이 앱(또는 Chrome) → 알림에서 켠 뒤 다시 눌러 주세요", 12_000);
+    return showPageNote(
+      isMobileBrowser()
+        ? "알림이 꺼져 있습니다. 휴대폰 설정 → 애플리케이션 → 이 앱(또는 Chrome) → 알림에서 켠 뒤 다시 눌러 주세요"
+        : "알림이 꺼져 있습니다. 주소창 왼쪽의 사이트 정보(자물쇠) → 알림을 허용으로 바꾼 뒤 다시 눌러 주세요",
+      12_000,
+    );
   }
   try {
     await subscribePush(transport);
     const result: { sent: number; total: number } = await transport.invoke(ShellChannels.pushTest);
     showPageNote(
-      result.sent > 0 ? `시험 알림을 보냈습니다 (기기 ${result.sent}개). 곧 휴대폰 알림이 와야 합니다` : `시험 알림을 보내지 못했습니다 (등록된 기기 ${result.total}개)`,
+      result.sent > 0 ? `시험 알림을 보냈습니다 (기기 ${result.sent}개). 곧 알림이 와야 합니다` : `시험 알림을 보내지 못했습니다 (등록된 기기 ${result.total}개)`,
       8000,
     );
   } catch (error) {
