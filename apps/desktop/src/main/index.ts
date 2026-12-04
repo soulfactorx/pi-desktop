@@ -1,3 +1,4 @@
+import { ensureLoginPath } from "./login-path";
 import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, nativeImage, Notification, screen, shell, type MenuItemConstructorOptions } from "electron";
 import { pendingAlerts } from "./pending-alerts";
 import { existsSync as fileExists, writeFileSync as writeFlag } from "node:fs";
@@ -369,6 +370,8 @@ app.on("second-instance", (_event, argv) => {
 });
 
 app.whenReady().then(() => {
+  // 셸의 PATH를 미리 읽어 둔다 (데몬·Mate 실행기를 띄우기 전에 끝나도록. node-runtime이 기다린다)
+  void ensureLoginPath();
   if (!isPrimaryInstance) return;
   const script = agentScriptPath();
   const sshHosts = new SshHostStore(join(app.getPath("userData"), "ssh-hosts.json"));

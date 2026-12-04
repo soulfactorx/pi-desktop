@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { Methods, Notifications, type PiUpdateOutputNotification, type PiUpdateResult } from "@pi-desktop/host-protocol";
-import { isUpdateTarget, runPiUpdate } from "../src/pi-update";
+import { isUpdateTarget, NPM_MISSING_HINT, runPiUpdate, withNpmDir } from "../src/pi-update";
 import { isolatedEnv, TestClient } from "./helpers/agent-client";
 
 /**
@@ -86,5 +86,27 @@ describe("데몬 pi.update", () => {
     } finally {
       await client.shutdownDaemon();
     }
+  });
+});
+
+describe("npm을 찾지 못할 때 (이슈 #256)", () => {
+  it("Pi가 npm을 못 찾으면 어떻게 할지 덧붙인다", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "fake-pi-npm-"));
+    const cliPath = join(dir, "cli.js");
+    writeFileSync(cliPath, `console.log("Updating managed pi installation..."); console.error("Error: spawn npm ENOENT"); process.exit(1);`);
+    const run = await runPiUpdate({ cliPath, packageDir: dir, version: "1.7.0", source: "managed" }, "self", { env: { ...process.env } });
+    expect(run.exitCode).toBe(1);
+    expect(run.output).toContain(NPM_MISSING_HINT);
+  });
+
+  it("node 옆에 npm이 있으면 PATH 앞에 둔다", () => {
+    const dir = mkdtempSync(join(tmpdir(), "fake-node-bin-"));
+    const node = join(dir, "node");
+    writeFileSync(node, "");
+    expect(withNpmDir("/usr/bin", node)).toBe("/usr/bin");
+    writeFileSync(join(dir, process.platform === "win32" ? "npm.cmd" : "npm"), "");
+    const delim = process.platform === "win32" ? ";" : ":";
+    expect(withNpmDir("/usr/bin", node)).toBe(`${dir}${delim}/usr/bin`);
+    expect(withNpmDir(`${dir}${delim}/usr/bin`, node)).toBe(`${dir}${delim}/usr/bin`);
   });
 });

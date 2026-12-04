@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { ensureLoginPath } from "./login-path";
 
 const execFileAsync = promisify(execFile);
 
@@ -19,6 +20,8 @@ export interface NodeRuntime {
  * 찾지 못하면 Electron 실행 파일을 Node 모드(ELECTRON_RUN_AS_NODE)로 쓴다.
  */
 export async function resolveNodeRuntime(): Promise<NodeRuntime> {
+  // Finder로 띄운 macOS 앱은 PATH가 짧아 Homebrew·nvm의 node를 못 찾는다 (login-path.ts, 이슈 #256)
+  await ensureLoginPath();
   const finder = process.platform === "win32" ? "where" : "which";
   try {
     const { stdout } = await execFileAsync(finder, ["node"], { timeout: 5_000, windowsHide: true });
