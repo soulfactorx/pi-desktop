@@ -20,6 +20,8 @@ const TRIM_AT = () => Math.ceil(KEEP() * 1.25);
 interface Describer {
   describe: (args: unknown[]) => { hostId: string; summary: string } | undefined;
   errorsOnly?: boolean;
+  /** 처리기가 오류 없이 돌려준 결과가 실패를 뜻하면 그 까닭 (예: 업데이트의 종료 코드) */
+  failure?: (result: unknown) => string | undefined;
 }
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -113,6 +115,14 @@ export const LOGGED: Record<string, Describer> = {
   "pi:session-import": { describe: ([hostId, , targetDir]) => ({ hostId: str(hostId), summary: `세션 가져오기: ${str(targetDir)}` }) },
   "pi:pi-update": {
     describe: ([hostId, target, , force]) => ({ hostId: str(hostId), summary: `Pi 업데이트 (${str(target)}${force ? ", 다시 설치" : ""})` }),
+    // 업데이트는 실패해도 결과를 돌려준다 (종료 코드·출력). 끝나지 못했으면 실패로 남긴다 (이슈 #256)
+    failure: (result) => {
+      const r = result as { exitCode?: number | null; timedOut?: boolean; output?: string } | undefined;
+      if (!r) return undefined;
+      if (r.timedOut) return "시간 초과";
+      if (r.exitCode !== 0) return `종료 코드 ${r.exitCode ?? "없음"}`;
+      return /^Error: /m.test(r.output ?? "") ? (r.output ?? "").match(/^Error: .*$/m)?.[0] : undefined;
+    },
   },
 };
 
@@ -159,7 +169,9 @@ export class ActionLog {
       }
       try {
         const result = await handler(event, ...args);
-        if (what && !describer.errorsOnly) this.add({ ...what, ok: true });
+        const failure = describer.failure?.(result);
+        if (what && failure) this.add({ ...what, ok: false, error: failure });
+        else if (what && !describer.errorsOnly) this.add({ ...what, ok: true });
         return result;
       } catch (e) {
         if (what) this.add({ ...what, ok: false, error: e instanceof Error ? e.message : String(e) });

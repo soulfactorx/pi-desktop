@@ -30,6 +30,21 @@ describe("ActionLog", () => {
     expect(new ActionLog(file).list()).toHaveLength(2);
   });
 
+  it("Pi 업데이트가 결과로 실패를 돌려주면 실패로 남긴다 (이슈 #256)", async () => {
+    const log = new ActionLog(logFile());
+    const update = log.wrap(IpcChannels.piUpdate, async (_e: unknown, ..._args: unknown[]) => ({
+      exitCode: 1,
+      output: "Updating managed pi installation...\nError: spawn npm ENOENT\n",
+      timedOut: false,
+    }));
+    await update(null, "local", "self", "t1");
+    const good = log.wrap(IpcChannels.piUpdate, async (_e: unknown, ..._args: unknown[]) => ({ exitCode: 0, output: "updated", timedOut: false }));
+    await good(null, "local", "self", "t2");
+    const [last, first] = log.list();
+    expect(first).toMatchObject({ summary: "Pi 업데이트 (self)", ok: false, error: "종료 코드 1" });
+    expect(last).toMatchObject({ summary: "Pi 업데이트 (self)", ok: true });
+  });
+
   it("기록하지 않는 채널은 그대로 두고, errorsOnly는 실패만 남긴다", async () => {
     const log = new ActionLog(logFile());
     const read = async () => 1;

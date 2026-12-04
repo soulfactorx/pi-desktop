@@ -14,6 +14,8 @@ export interface NodeRuntime {
  * (앱끼리 소스를 import하지 않도록 따로 둔다. 설계 DESIGN-MATE.md §7)
  */
 export async function resolveNodeRuntime(): Promise<NodeRuntime> {
+  // Pi Desktop이 로그인 셸의 PATH를 읽는 중이면 기다린다 (Finder로 띄운 macOS 앱의 짧은 PATH, 이슈 #256)
+  await (globalThis as Record<symbol, Promise<void> | undefined>)[Symbol.for("pi-desktop.login-path")]?.catch(() => undefined);
   const finder = process.platform === "win32" ? "where" : "which";
   try {
     const { stdout } = await execFileAsync(finder, ["node"], { timeout: 5_000, windowsHide: true });

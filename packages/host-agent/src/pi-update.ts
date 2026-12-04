@@ -1,5 +1,7 @@
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
+import { delimiter, dirname, join } from "node:path";
 import type { PiLocation, PiUpdateTarget } from "@pi-desktop/host-protocol";
 import { systemCaArgs } from "./system-ca";
 import { daemonTunables } from "./tunables";
@@ -40,11 +42,13 @@ export function runPiUpdate(
 ): Promise<PiUpdateRun> {
   // 사내망: 최신 버전 확인(fetch)이 OS 인증서 저장소의 회사 인증서도 믿게 한다 (system-ca.ts)
   const args = [...systemCaArgs(pi.nodePath, options.env ?? process.env), pi.cliPath, ...UPDATE_ARGS[target], ...(options.force && target !== "models" ? ["--force"] : [])];
+  const env = { ...(options.env ?? process.env), ...pi.env };
+  env.PATH = withNpmDir(env.PATH, pi.nodePath ?? process.execPath);
   return new Promise((resolve) => {
     const child = spawn(pi.nodePath ?? process.execPath, args, {
       cwd: homedir(),
       // 관리형 설치는 PI_MANAGED_INSTALL_ROOT가 있어야 자기 설치를 갱신한다 (pi-locator 참고).
-      env: { ...(options.env ?? process.env), ...pi.env },
+      env,
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
     });
@@ -63,6 +67,7 @@ export function runPiUpdate(
     }, options.timeoutMs ?? daemonTunables().num("daemon.piUpdateTimeoutMinutes") * 60_000);
     const finish = (exitCode: number | null) => {
       clearTimeout(timer);
+      if (NPM_MISSING.test(output)) onData(Buffer.from(`\n${NPM_MISSING_HINT}\n`));
       resolve({ exitCode, output, timedOut });
     };
     child.on("error", (error) => {
@@ -71,4 +76,20 @@ export function runPiUpdate(
     });
     child.on("close", (code) => finish(code));
   });
+}
+
+/** Pi가 업데이트에 쓰는 npm을 찾지 못했다 (이슈 #256) */
+const NPM_MISSING = /spawn npm(\.cmd)? ENOENT/;
+export const NPM_MISSING_HINT =
+  "[Pi Desktop] npm을 찾지 못했습니다. Pi는 업데이트할 때 npm을 씁니다. Node.js(npm 포함)를 설치한 뒤 Pi Desktop을 끝내고 다시 켜 주세요. " +
+  "이미 설치했다면 터미널에서 `which npm`으로 위치를 확인하세요.";
+
+/** Pi를 돌리는 node 옆에 npm이 있으면 PATH 앞에 둔다 (PATH에 없는 node를 직접 찾아 쓴 경우) */
+export function withNpmDir(path: string | undefined, nodePath: string): string | undefined {
+  const dir = dirname(nodePath);
+  const npm = join(dir, process.platform === "win32" ? "npm.cmd" : "npm");
+  if (!existsSync(npm)) return path;
+  const parts = (path ?? "").split(delimiter).filter(Boolean);
+  if (parts.includes(dir)) return path;
+  return [dir, ...parts].join(delimiter);
 }
