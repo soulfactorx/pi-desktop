@@ -97,7 +97,120 @@ export function parseFailedUnits(stdout: string): string[] {
     .filter((n) => /^[\w@.:-]+\.(service|timer|mount|socket|path|target)$/.test(n));
 }
 
-export async function readHealth(platform: Platform, exec: Exec, sinceMs: number, cwd: string): Promise<HealthReading> {
+/** macOS 진단 보고서 폴더 (사용자 것과 시스템 것). 크래시·커널 패닉·멈춤이 파일로 남는다 */
+export function macReportDirs(home = homedir()): string[] {
+  return [join(home, "Library", "Logs", "DiagnosticReports"), "/Library/Logs/DiagnosticReports"];
+}
+
+/** .ips 머리줄의 bug_type → 종류. 그 밖(분석·스택샷 등)은 보지 않는다 */
+const MAC_BUG_TYPES: Record<string, { id: string; level: RawEvent["level"] }> = {
+  "109": { id: "crash", level: "error" },
+  "309": { id: "crash", level: "error" },
+  "210": { id: "panic", level: "critical" },
+  "298": { id: "hang", level: "error" },
+};
+
+/** 옛 형식 파일의 확장자 → 종류 */
+const MAC_EXTENSIONS: Record<string, { id: string; level: RawEvent["level"] }> = {
+  ".crash": { id: "crash", level: "error" },
+  ".panic": { id: "panic", level: "critical" },
+  ".hang": { id: "hang", level: "error" },
+  ".spin": { id: "hang", level: "error" },
+};
+
+const MAC_KIND_LABEL: Record<string, string> = { crash: "비정상 종료", panic: "커널 패닉", hang: "응답 없음" };
+
+/**
+ * macOS 진단 보고서 하나를 읽는다. 파일 이름은 "<프로그램>-<날짜>.ips" 꼴이고,
+ * .ips는 첫 줄이 머리(JSON: app_name·bug_type·timestamp), 그 뒤가 본문(JSON)이다.
+ * 본문은 클 수 있어 앞부분만 받아 예외 종류만 꺼낸다.
+ */
+export function parseMacReport(fileName: string, head: string, mtimeMs: number): RawEvent | undefined {
+  const ext = parse(fileName).ext.toLowerCase();
+  const fromName = fileName.replace(/[-_]\d{4}-\d{2}-\d{2}[-_].*$/, "").replace(/\.[^.]+$/, "") || "unknown";
+  if (ext !== ".ips") {
+    const kind = MAC_EXTENSIONS[ext];
+    if (!kind) return undefined;
+    const source = kind.id === "panic" ? "kernel" : fromName;
+    return { source, ...kind, at: mtimeMs, message: `${source} ${MAC_KIND_LABEL[kind.id]}` };
+  }
+  const newline = head.indexOf("\n");
+  let header: Record<string, unknown>;
+  try {
+    header = JSON.parse(newline >= 0 ? head.slice(0, newline) : head) as Record<string, unknown>;
+  } catch {
+    return undefined;
+  }
+  const kind = MAC_BUG_TYPES[String(header.bug_type ?? "")];
+  if (!kind) return undefined;
+  const source = kind.id === "panic" ? "kernel" : String(header.app_name ?? header.name ?? fromName) || fromName;
+  const at = Date.parse(String(header.timestamp ?? "").replace(/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})(\.\d+)? ([+-]\d{2})(\d{2})$/, "$1T$2$3$4:$5"));
+  const body = newline >= 0 ? head.slice(newline + 1) : "";
+  const exceptionType = /"exception"\s*:\s*\{[^{}]*?"type"\s*:\s*"([^"]+)"/.exec(body)?.[1];
+  const signal = /"exception"\s*:\s*\{[^{}]*?"signal"\s*:\s*"([^"]+)"/.exec(body)?.[1];
+  const reason = [exceptionType, signal].filter(Boolean).join(" · ");
+  const version = header.app_version ? ` ${String(header.app_version)}` : "";
+  const os = header.os_version ? `macOS: ${String(header.os_version)}` : "";
+  const detail = [`보고서: ${fileName}`, os].filter(Boolean).join("\n");
+  return {
+    source,
+    ...kind,
+    at: Number.isFinite(at) ? at : mtimeMs,
+    message: `${source}${version} ${MAC_KIND_LABEL[kind.id]}${reason ? ` (${reason})` : ""}`,
+    detail,
+  };
+}
+
+/** 진단 보고서 폴더에서 since 뒤에 생긴 보고서를 읽는다 (가장 최근 100개까지) */
+export async function readMacReports(sinceMs: number, dirs: string[]): Promise<RawEvent[]> {
+  const found: Array<{ path: string; name: string; mtimeMs: number }> = [];
+  for (const dir of dirs) {
+    const names = await readdir(dir).catch(() => [] as string[]);
+    for (const name of names) {
+      const ext = parse(name).ext.toLowerCase();
+      if (ext !== ".ips" && !(ext in MAC_EXTENSIONS)) continue;
+      const path = join(dir, name);
+      const info = await stat(path).catch(() => undefined);
+      if (info?.isFile() && info.mtimeMs >= sinceMs) found.push({ path, name, mtimeMs: info.mtimeMs });
+    }
+  }
+  found.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  const events: RawEvent[] = [];
+  for (const file of found.slice(0, 100)) {
+    const head = await readHead(file.path, 64 * 1024).catch(() => "");
+    const event = parseMacReport(file.name, head, file.mtimeMs);
+    if (event) events.push(event);
+  }
+  return events;
+}
+
+async function readHead(path: string, bytes: number): Promise<string> {
+  const handle = await open(path, "r");
+  try {
+    const buffer = Buffer.alloc(bytes);
+    const { bytesRead } = await handle.read(buffer, 0, bytes, 0);
+    return buffer.subarray(0, bytesRead).toString("utf8");
+  } finally {
+    await handle.close();
+  }
+}
+
+/**
+ * `launchctl list` 출력(PID·마지막 종료 상태·이름)에서 실패해 멈춘 사용자 에이전트를 고른다.
+ * 돌고 있지 않고(PID 없음) 마지막 종료 코드가 0이 아닌 것. Apple 것과 신호로 끝난 것(음수)은 뺀다.
+ */
+export function parseLaunchctlList(stdout: string): string[] {
+  const out: string[] = [];
+  for (const line of stdout.split("\n")) {
+    const [pid, status, label] = line.trim().split(/\s+/);
+    if (!label || pid !== "-" || !/^\d+$/.test(status ?? "") || status === "0") continue;
+    if (label.startsWith("com.apple.") || label === "Label") continue;
+    out.push(label);
+  }
+  return out;
+}
+
+export async function readHealth(platform: Platform, exec: Exec, sinceMs: number, cwd: string, home = homedir()): Promise<HealthReading> {
   if (platform === "win32") {
     const { code, stdout } = await powershell(exec, windowsHealthScript(sinceMs), cwd);
     if (code !== 0 && !stdout.trim()) return { events: [], failed: [], problem: "Windows 이벤트 로그를 읽지 못했습니다 (PowerShell)" };
@@ -120,7 +233,13 @@ export async function readHealth(platform: Platform, exec: Exec, sinceMs: number
       return { events: [], failed, problem: "시스템 로그(journalctl)를 읽지 못했습니다. systemd가 없거나, 사용자를 systemd-journal 그룹에 넣어야 할 수 있습니다" };
     return { events: parseJournal(journal.stdout), failed };
   }
-  if (platform === "darwin") return { events: [], failed: [], problem: "macOS 시스템 로그는 아직 읽지 않습니다 (디스크만 봅니다)" };
+  if (platform === "darwin") {
+    // 통합 로그(log show)의 오류는 평소에도 1분에 수천 줄이라 보지 않는다. 진단 보고서(크래시·패닉·멈춤)와 실패한 에이전트를 본다
+    const events = await readMacReports(sinceMs, macReportDirs(home));
+    const agents = await exec("launchctl", ["list"], cwd);
+    const failed = agents.code === 0 ? parseLaunchctlList(agents.stdout).map((name) => ({ name, kind: "user-service" as const })) : [];
+    return { events, failed };
+  }
   return { events: [], failed: [], problem: "이 기기에서는 시스템 로그를 볼 수 없습니다" };
 }
 

@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -10,7 +10,18 @@ import { localDateKey } from "../src/schedule";
 import { saveConfig } from "../src/store";
 import { peakHour, shellHabits } from "../src/system/habits";
 import { commandShape, isSensitiveCommand, promptShape, scrubText } from "../src/system/privacy";
-import { appName, macAppName, parseFailedUnits, parseHistory, parseJournal, parseWindowsHealth, systemPlatform } from "../src/system/sources";
+import {
+  appName,
+  macAppName,
+  parseFailedUnits,
+  parseHistory,
+  parseJournal,
+  parseLaunchctlList,
+  parseMacReport,
+  parseWindowsHealth,
+  readMacReports,
+  systemPlatform,
+} from "../src/system/sources";
 import { DEFAULT_SYSTEM_OBSERVE } from "../src/system/types";
 import { emptySystemState, habitQuestion, SystemWatch } from "../src/system/watch";
 import { DEFAULT_CONFIG, type MateConfig, type RunnerState } from "../src/types";
@@ -73,6 +84,35 @@ describe("시스템 관찰: 수집기 결과 읽기", () => {
       ["kernel", "critical", "hi"],
     ]);
     expect(parseFailedUnits("● nginx.service loaded failed failed A\nbackup.timer loaded failed failed B\n")).toEqual(["nginx.service", "backup.timer"]);
+  });
+
+  it("macOS 진단 보고서(.ips 머리·본문, 옛 형식)와 실패한 launchd 에이전트", () => {
+    const crash = parseMacReport(
+      "Pi Desktop-2026-12-04-090507.ips",
+      `${JSON.stringify({ app_name: "Pi Desktop", app_version: "0.7.62", bug_type: "309", timestamp: "2026-12-04 09:05:07.00 +0900", os_version: "macOS 26.1 (25B78)" })}\n{\n  "exception" : {"codes":"0x1","rawCodes":[1],"type":"EXC_BAD_ACCESS","signal":"SIGSEGV"},\n  "procPath" : "/Applications/Pi Desktop.app"`,
+      0,
+    );
+    expect(crash).toEqual({
+      source: "Pi Desktop",
+      id: "crash",
+      level: "error",
+      at: Date.parse("2026-12-04T09:05:07.00+09:00"),
+      message: "Pi Desktop 0.7.62 비정상 종료 (EXC_BAD_ACCESS · SIGSEGV)",
+      detail: "보고서: Pi Desktop-2026-12-04-090507.ips\nmacOS: macOS 26.1 (25B78)",
+    });
+    const panic = parseMacReport("panic-full-2026-12-04-100000.0002.panic", "", 123);
+    expect(panic).toMatchObject({ source: "kernel", id: "panic", level: "critical", at: 123 });
+    const panicIps = parseMacReport("panic-full-2026-12-04-100000.ips", `${JSON.stringify({ bug_type: "210", timestamp: "2026-12-04 10:00:00.00 +0900" })}\n{}`, 0);
+    expect(panicIps).toMatchObject({ source: "kernel", id: "panic", level: "critical" });
+    expect(parseMacReport("Old App_2026-12-01-120000_host.crash", "", 5)).toMatchObject({ source: "Old App", id: "crash", at: 5 });
+    // 분석 기록·깨진 머리·모르는 파일은 보지 않는다
+    expect(parseMacReport("Analytics-2026-12-04.ips", `${JSON.stringify({ bug_type: "211" })}\n{}`, 0)).toBeUndefined();
+    expect(parseMacReport("x.ips", "not json", 0)).toBeUndefined();
+    expect(parseMacReport("x.diag", "", 0)).toBeUndefined();
+
+    expect(parseLaunchctlList("PID\tStatus\tLabel\n-\t0\tcom.example.ok\n123\t0\tcom.example.running\n-\t78\tcom.example.backup\n-\t1\tcom.apple.something\n-\t-9\tcom.example.killed\n")).toEqual([
+      "com.example.backup",
+    ]);
   });
 
   it("셸 기록 형식마다 명령과 시각을 읽는다", () => {
@@ -167,6 +207,39 @@ describe("시스템 관찰: 실행기", () => {
     // 끄면 모은 것을 지운다
     await watch.tick(state, config({}), now + 3 * HOUR);
     expect(state.system).toBeUndefined();
+  });
+
+  it("macOS: 진단 보고서의 크래시를 가려 알리고, 실패한 launchd 에이전트를 남긴다", async () => {
+    const now = Date.now();
+    const home = await mkdtemp(join(tmpdir(), "mate-mac-home-"));
+    try {
+      const reports = join(home, "Library", "Logs", "DiagnosticReports");
+      await mkdir(reports, { recursive: true });
+      const ips = (name: string, at: number) =>
+        `${JSON.stringify({ app_name: name, bug_type: "309", timestamp: "" })}\n{"exception":{"type":"EXC_CRASH","signal":"SIGABRT"},"procPath":"${home}/bin/${name}"}`;
+      await writeFile(join(reports, "Tool-2026-12-04-090000.ips"), ips("Tool", now));
+      // 관찰을 켜기 전(하루보다 오래된) 보고서는 보지 않는다
+      const old = join(reports, "Old-2026-11-01-090000.ips");
+      await writeFile(old, ips("Old", now));
+      const longAgo = new Date(now - 3 * 24 * HOUR);
+      await utimes(old, longAgo, longAgo);
+      expect((await readMacReports(now - 24 * HOUR, [reports])).map((e) => e.source)).toEqual(["Tool"]);
+
+      const exec: Exec = async (command) => (command === "launchctl" ? { code: 0, stdout: "PID\tStatus\tLabel\n-\t78\tcom.example.backup\n" } : { code: 1, stdout: "" });
+      const watch = new SystemWatch(paths, exec, { platform: "darwin", home, user: "me" });
+      const state: RunnerState = { duties: {}, today: { date: "", count: 0 } };
+      await watch.tick(state, config({ health: true }), now);
+      expect(state.system?.problems.health).toBeUndefined();
+      expect(state.system?.events).toEqual([expect.objectContaining({ source: "Tool", id: "crash", message: "Tool 비정상 종료 (EXC_CRASH · SIGABRT)" })]);
+      expect(state.system?.failed).toEqual([expect.objectContaining({ name: "com.example.backup", kind: "user-service" })]);
+      const items = await readInbox(paths.inbox);
+      // 한 번만 비정상 종료해도 알린다 (Windows의 Application Error처럼)
+      expect(items.map((i) => i.title)).toEqual(expect.arrayContaining(["프로그램이 비정상 종료됨: Tool", expect.stringContaining("com.example.backup")]));
+      expect(items.find((i) => i.title.includes("Tool"))?.summary).toContain("콘솔 앱");
+      expect(items.find((i) => i.title.includes("backup"))?.summary).toContain("launchctl print");
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
   });
 
   it("셸 기록은 켠 뒤 새 줄만 모양으로 세고, 되풀이하면 대화로 한 번만 묻는다", async () => {
