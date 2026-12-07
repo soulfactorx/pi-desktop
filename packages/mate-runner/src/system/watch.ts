@@ -32,6 +32,13 @@ const YES = "예, 임무로 만들어 줘";
 const NO = "아니요, 괜찮아요";
 
 /** 알아 둘 만한 Windows 오류 (출처#번호): 한 번만 나와도 알린다 */
+/** macOS 진단 보고서의 종류별 안내 (한 번만 생겨도 알린다. Windows의 Application Error·Hang과 같다) */
+const MAC_NOTABLE: Record<string, string> = {
+  crash: "프로그램이 비정상 종료됨",
+  hang: "프로그램이 응답하지 않아 닫힘",
+  panic: "커널 패닉으로 다시 켜짐 (최근 설치한 드라이버·주변 기기·메모리 확인)",
+};
+
 const NOTABLE: Record<string, string> = {
   "Microsoft-Windows-Kernel-Power#41": "예기치 않게 꺼졌다가 다시 켜짐 (전원·드라이버·과열 확인)",
   "disk#7": "디스크에 읽을 수 없는 부분이 있음 (백업·디스크 점검 권장)",
@@ -283,7 +290,7 @@ export class SystemWatch {
   private async checkHealth(st: SystemWatchState, now: number): Promise<{ newEvents: number; sources: string[]; newlyFailed: string[] }> {
     // 처음에는 하루 전부터 (켜자마자 지난 오류가 쏟아지지 않게, 그래도 오늘 상태는 보이게)
     const since = st.healthCursor ?? now - DAY;
-    const reading = await readHealth(this.platform, this.exec, since, this.paths.home).catch((e: Error) => ({ events: [] as RawEvent[], failed: [], problem: e.message }));
+    const reading = await readHealth(this.platform, this.exec, since, this.paths.home, this.home).catch((e: Error) => ({ events: [] as RawEvent[], failed: [], problem: e.message }));
     if (reading.problem) st.problems.health = reading.problem;
     else delete st.problems.health;
     st.healthCursor = now;
@@ -416,9 +423,14 @@ export class SystemWatch {
       }
       for (const e of st.events) {
         const today = e.days[localDateKey(now)] ?? 0;
-        const note = NOTABLE[e.key];
+        const note = NOTABLE[e.key] ?? (this.platform === "darwin" ? MAC_NOTABLE[e.id] : undefined);
         if (!note && e.level !== "critical" && today < 3) continue;
-        const where = this.platform === "win32" ? `이벤트 뷰어 > Windows 로그(시스템·응용 프로그램)에서 원본 "${e.source}", 이벤트 ID ${e.id}` : `journalctl -p 3 -u ${e.source} 또는 journalctl -p 3 -t ${e.source}`;
+        const where =
+          this.platform === "win32"
+            ? `이벤트 뷰어 > Windows 로그(시스템·응용 프로그램)에서 원본 "${e.source}", 이벤트 ID ${e.id}`
+            : this.platform === "darwin"
+              ? `콘솔 앱 > 크래시 보고서(또는 ~/Library/Logs/DiagnosticReports)에서 "${e.source}"`
+              : `journalctl -p 3 -u ${e.source} 또는 journalctl -p 3 -t ${e.source}`;
         await propose(
           `event:${e.key}`,
           7,
@@ -429,7 +441,12 @@ export class SystemWatch {
         );
       }
       for (const f of st.failed) {
-        const how = f.kind === "task" ? "작업 스케줄러에서 그 작업의 마지막 실행 결과" : `systemctl ${f.kind === "user-service" ? "--user " : ""}status ${f.name}`;
+        const how =
+          f.kind === "task"
+            ? "작업 스케줄러에서 그 작업의 마지막 실행 결과"
+            : this.platform === "darwin"
+              ? `launchctl print gui/$(id -u)/${f.name}`
+              : `systemctl ${f.kind === "user-service" ? "--user " : ""}status ${f.name}`;
         await propose(`failed:${f.kind}:${f.name}`, 3, `${unitLabel(f.kind)} ${f.name}이(가) 실패해 있습니다`, `${ago(f.since, now)}부터 실패 상태입니다.\n확인: ${how}`, "warn");
       }
     }
