@@ -15,7 +15,7 @@ function nestingDepth(value: unknown): number {
   return max;
 }
 
-/** 한 갈래로 n개 이어진 대화 (사용자·답이 번갈아) */
+/** 한 분기로 n개 이어진 대화 (사용자·답이 번갈아) */
 function chain(n: number): TreeNode[] {
   let child: TreeNode | undefined;
   for (let i = n - 1; i >= 0; i--) {

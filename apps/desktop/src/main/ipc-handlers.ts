@@ -7,6 +7,8 @@ import {
   type ModelsProbeResult,
   type FsListDirResult,
   type ResourcesView,
+  type FolderEnv,
+  type InheritMode,
   type ResourceImportResult,
   type ImportedInspectResult,
   type ResourceExportResult,
@@ -401,6 +403,10 @@ export function registerHandlers(router: Router, deps: HandlerDeps): void {
   // 패키지 경로 해석에 npm 조회가 끼어 느릴 수 있어 넉넉히 기다린다.
   handle(IpcChannels.listResources, (_event, hostId: string, cwd: string) =>
     conn(hostId).request<ResourcesView>(Methods.resourcesList, { cwd }, 120_000),
+  );
+  handle(IpcChannels.folderEnv, (_event, hostId: string, cwd: string) => conn(hostId).request<FolderEnv>(Methods.folderEnv, { cwd }, 60_000));
+  handle(IpcChannels.setFolderInherit, (_event, hostId: string, cwd: string, mode: InheritMode | null) =>
+    conn(hostId).request<FolderEnv>(Methods.folderInheritSet, { cwd, mode }, 60_000),
   );
   handle(IpcChannels.marketSearch, (_event, query: string, from: number) => searchPackages(String(query ?? ""), Number(from) || 0));
   handle(IpcChannels.marketDetail, (_event, name: string) => packageDetail(String(name)));

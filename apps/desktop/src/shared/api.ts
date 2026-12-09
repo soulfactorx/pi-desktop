@@ -21,6 +21,8 @@ import type {
   ModelsProbeResult,
   FsListDirResult,
   ResourcesView,
+  FolderEnv,
+  InheritMode,
   ProjectTrustInfo,
   ResourceFile,
   ResourceKind,
@@ -492,6 +494,10 @@ export interface PiDesktopApi {
   listDir(hostId: string, path?: string): Promise<FsListDirResult>;
   /** 작업 폴더에서 Pi가 불러오는 리소스 (읽기 전용) */
   listResources(hostId: string, cwd: string): Promise<ResourcesView>;
+  /** 작업 폴더의 환경: git 저장소·상위 폴더 리소스 상속 (세션 환경 창) */
+  folderEnv(hostId: string, cwd: string): Promise<FolderEnv>;
+  /** 폴더의 상위 리소스 상속 방식. null이면 기본값(상속)으로 */
+  setFolderInherit(hostId: string, cwd: string, mode: InheritMode | null): Promise<FolderEnv>;
   /** npm에서 Pi 패키지를 찾는다 (이 PC가 조회) */
   marketSearch(query: string, from: number): Promise<MarketSearchResult>;
   marketDetail(name: string): Promise<MarketDetail>;
@@ -682,6 +688,8 @@ export const IpcChannels = {
   listDir: "pi:list-dir",
   makeDir: "pi:make-dir",
   listResources: "pi:list-resources",
+  folderEnv: "pi:folder-env",
+  setFolderInherit: "pi:folder-inherit-set",
   marketSearch: "pi:market-search",
   marketDetail: "pi:market-detail",
   githubBrowse: "pi:github-browse",

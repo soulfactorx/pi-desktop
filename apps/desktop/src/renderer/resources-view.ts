@@ -36,6 +36,7 @@ export function sourceLabel(source: ResourceSource): string {
   if (source.scope === "user") return "사용자";
   if (source.scope === "project") return "프로젝트";
   if (source.scope === "temporary") return "임시";
+  if (source.scope === "inherited") return "상위 폴더";
   return source.scope;
 }
 
@@ -138,8 +139,8 @@ export const TREE_COMMAND = "desktop:tree";
 
 /**
  * 트리 이동 방법 (TUI /tree의 "Summarize branch?" 세 가지)
- * - summarize 없음: 요약 없이 옮긴다 (떠나는 갈래는 트리에 그대로 남는다)
- * - summarize: 떠나는 갈래를 LLM이 요약해 옮긴 위치에 남긴다
+ * - summarize 없음: 요약 없이 옮긴다 (떠나는 분기는 트리에 그대로 남는다)
+ * - summarize: 떠나는 분기를 LLM이 요약해 옮긴 위치에 남긴다
  * - instructions: 요약할 때 따를 지시 (주면 요약한다)
  */
 export interface TreeMove {

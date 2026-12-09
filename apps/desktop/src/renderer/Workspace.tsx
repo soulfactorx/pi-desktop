@@ -46,6 +46,7 @@ import { QueuePanel, RetryBanner } from "./RunStatus";
 import { SessionBar } from "./SessionBar";
 import { Sidebar } from "./Sidebar";
 import { TreePanel } from "./TreePanel";
+import { SessionEnvPanel } from "./SessionEnvPanel";
 import { useSessionInfo } from "./use-session-info";
 import { staleProviders } from "./session-refresh";
 import { disconnectedBadgeText } from "./connection-view";
@@ -147,6 +148,19 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
   useEffect(() => {
     if (activeCwd) setCwd(activeCwd);
   }, [activeCwd]);
+  /**
+   * 새 세션 줄(폴더 입력·폴더 선택·새 세션)은 세션을 보는 동안에는 감추고, "+ 새 세션"을 누를 때만 연다.
+   * 지금 세션의 폴더와 새 세션을 시작할 폴더를 헷갈리는 사람이 많았다. 보는 세션이 없으면 늘 보인다.
+   */
+  const viewing = Boolean(session || follow);
+  const [newOpen, setNewOpen] = useState(false);
+  const showNewRow = !viewing || newOpen;
+  // 다른 세션으로 옮기거나 새 세션이 열리면 접는다
+  useEffect(() => setNewOpen(false), [session?.sessionId, follow?.path]);
+  const startNew = () => {
+    setNewOpen(true);
+    setTimeout(() => root.current?.querySelector<HTMLInputElement>(".toolbar .cwd")?.select(), 30);
+  };
   const [draft, setDraftState] = useState("");
   const [commands, setCommands] = useState<PiCommand[] | undefined>();
   const [busy, setBusy] = useState(false);
@@ -172,6 +186,8 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
   const [agentReplaceAsk, setAgentReplaceAsk] = useState(false);
   const [sshHostsOpen, setSshHostsOpen] = useState(false);
   const [resourcesOpen, setResourcesOpen] = useState(false);
+  /** 세션 환경 창 (SessionEnvPanel) */
+  const [envOpen, setEnvOpen] = useState(false);
   const [marketOpen, setMarketOpen] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [playgroundOpen, setPlaygroundOpen] = useState(false);
@@ -492,7 +508,7 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
   function moveInTree(move: TreeMove) {
     setTreeMove(undefined);
     void guard(async () => {
-      setInfo(move.summarize || move.instructions ? "떠나는 갈래를 요약하고 옮기는 중..." : undefined);
+      setInfo(move.summarize || move.instructions ? "떠나는 분기를 요약하고 옮기는 중..." : undefined);
       try {
         await navigateTree(move);
       } finally {
@@ -544,7 +560,24 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
     const ready = Boolean(session) && connected && !lost;
     const idle = ready && !chat.running;
     const list: PaletteCommand[] = [...appCommands];
+    if (viewing) {
+      list.push({
+        id: "session-new-pick",
+        group: "세션",
+        title: "새 세션 시작 (폴더 고르기)",
+        keywords: "new session folder cwd 새 세션 폴더",
+        disabled: !connected,
+        run: startNew,
+      });
+    }
     if (session) {
+      list.push({
+        id: "session-env",
+        group: "세션",
+        title: "세션 환경 보기 (폴더·git·리소스·다룬 파일)",
+        keywords: "env environment git folder files 환경 저장소 파일 상속",
+        run: () => setEnvOpen(true),
+      });
       list.push({
         id: "session-new-here",
         group: "세션",
@@ -676,8 +709,8 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
       {
         id: "tree",
         group: "세션",
-        title: treeOpen ? "대화 갈래(트리) 닫기" : "대화 갈래(트리) 열기",
-        keywords: "tree fork 분기 트리 갈래 되돌아가기",
+        title: treeOpen ? "대화 분기(트리) 닫기" : "대화 분기(트리) 열기",
+        keywords: "tree fork 분기 갈래 트리 되돌아가기",
         disabled: !session,
         run: () => setTreeOpen((v) => !v),
       },
@@ -817,7 +850,7 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
         return;
       case "fork":
         setTreeOpen(true);
-        setInfo("대화 갈래에서 질문을 고른 뒤 \"새 세션으로 갈라내기\"를 누르세요.");
+        setInfo("대화 분기에서 질문을 고른 뒤 \"새 세션으로 갈라내기\"를 누르세요.");
         return;
       case "clone":
         await branchSession({ type: "clone" });
@@ -921,7 +954,10 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
       case "folder-pick":
         if (osPicker) void guard(async () => {
           const picked = await window.piDesktop.pickDirectory();
-          if (picked) setCwd(picked);
+          if (picked) {
+            setCwd(picked);
+            setNewOpen(true);
+          }
         });
         else setFolderBrowserOpen(true);
         return;
@@ -1079,12 +1115,14 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
         <div className="spacer" />
         {session && (
           // 아래 입력줄(새 세션을 시작할 폴더)과 헷갈리지 않게 "지금 세션"의 폴더 이름만 보이고, 전체 경로는 툴팁에 둔다.
-          <div
+          <button
+            type="button"
             className="session-meta"
-            title={`지금 보고 있는 세션의 폴더: ${session.cwd}\nPi ${session.piVersion}${session.sessionFile ? `\n${session.sessionFile}` : ""}`}
+            onClick={() => setEnvOpen(true)}
+            title={`지금 보고 있는 세션의 폴더: ${session.cwd}\nPi ${session.piVersion}${session.sessionFile ? `\n${session.sessionFile}` : ""}\n\n눌러서 세션 환경(폴더·git 저장소·리소스·다룬 파일)을 봅니다`}
           >
             <span className="session-meta-label">지금 세션</span> {baseName(session.cwd)}
-          </div>
+          </button>
         )}
         {devMode.on && (
           <button
@@ -1094,6 +1132,11 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
             title={`Extension Dev Mode: 확장 파일을 저장하면 이 세션에 바로 반영합니다. 눌러서 끕니다.${devMode.status ? `\n${devMode.status.text}` : ""}`}
           >
             Dev Mode{devMode.waiting ? " · 반영 대기" : devMode.status ? ` · ${devMode.status.error ? "실패" : devMode.status.text}` : " · 감시 중"}
+          </button>
+        )}
+        {viewing && !newOpen && (
+          <button type="button" className="new-session-open" disabled={!connected} onClick={startNew} title="새 세션을 시작할 폴더를 고릅니다">
+            + 새 세션
           </button>
         )}
         {connected && resourcesCwd && (
@@ -1118,9 +1161,10 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
         )}
       </header>
 
-      <section className="toolbar">
-        <label className="toolbar-label" htmlFor={`cwd-${tabId}`} title="새 세션을 시작할 폴더입니다. 지금 보고 있는 세션의 폴더는 상단 바에 있습니다.">
-          새 세션 폴더
+      {showNewRow && (
+      <section className={`toolbar${viewing ? " new-session-row" : ""}`} onKeyDown={(e) => viewing && e.key === "Escape" && setNewOpen(false)}>
+        <label className="toolbar-label" htmlFor={`cwd-${tabId}`} title="새 세션을 시작할 폴더입니다. 지금 보고 있는 세션은 그대로 둡니다.">
+          새 세션을 시작할 폴더
         </label>
         <input
           id={`cwd-${tabId}`}
@@ -1169,10 +1213,16 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
               여는 중…
             </>
           ) : (
-            "새 세션"
+            "새 세션 시작"
           )}
         </button>
+        {viewing && (
+          <button type="button" onClick={() => setNewOpen(false)} aria-label="새 세션 줄 닫기" title="닫기 (Esc)">
+            닫기
+          </button>
+        )}
       </section>
+      )}
 
       {connection.status === "disconnected" && connection.gaveUp && (
         // 연달아 연결하지 못해 자동으로 다시 붙기를 멈췄다. 이유를 보이고, 고친 뒤 다시 연결하게 한다.
@@ -1477,7 +1527,7 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
           ]}
         >
           <p className="tree-move-target">“{treeMove.text}”</p>
-          지금 갈래를 떠나 이 위치에서 이어 씁니다. 떠나는 갈래는 트리에 남아 언제든 돌아올 수 있습니다. 요약하면 떠나는 갈래의 내용을
+          지금 분기를 떠나 이 위치에서 이어 씁니다. 떠나는 분기는 트리에 남아 언제든 돌아올 수 있습니다. 요약하면 떠나는 분기의 내용을
           LLM이 요약해 옮긴 위치에 남겨, 이어지는 대화가 그 내용을 알 수 있습니다. 질문으로 옮기면 그 질문은 입력창에 채워집니다.
         </ChoiceDialog>
       )}
@@ -1624,6 +1674,23 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
         </ChoiceDialog>
       )}
       {active && <Toasts toasts={ui.toasts} onDismiss={dismissToast} />}
+      {active && envOpen && session && (
+        <SessionEnvPanel
+          hostId={hostId}
+          hostLabel={hostLabel}
+          cwd={session.cwd}
+          {...(session.sessionFile ? { sessionFile: session.sessionFile } : {})}
+          piVersion={session.piVersion}
+          live={!lost}
+          items={chat.items}
+          {...(canReveal ? { onReveal: (path: string) => void guardQuiet(async () => void (await window.piDesktop.revealFile(hostId, session.cwd, path))) } : {})}
+          onOpenResources={() => {
+            setEnvOpen(false);
+            setResourcesOpen(true);
+          }}
+          onClose={() => setEnvOpen(false)}
+        />
+      )}
       {active && resourcesOpen && resourcesCwd && (
         <ResourcesPanel
           hostId={hostId}
@@ -1760,6 +1827,7 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
             setNewFolderOpen(false);
             setCwd(path);
             if (startSession) void guard(() => openSession(path));
+            else setNewOpen(true);
           }}
           onClose={() => setNewFolderOpen(false)}
         />
@@ -1774,7 +1842,10 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
             if (browseForParent.current) {
               browseForParent.current(path);
               browseForParent.current = undefined;
-            } else setCwd(path);
+            } else {
+              setCwd(path);
+              setNewOpen(true);
+            }
           }}
           onClose={() => {
             setFolderBrowserOpen(false);

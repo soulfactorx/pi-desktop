@@ -15,6 +15,8 @@ import { errorText } from "./folder-browser";
 import { ResourceEditor } from "./ResourceEditor";
 import { PackageFilterEditor } from "./PackageFilterEditor";
 import { projectBadge, projectResourcesSkipped, trustStatusText } from "./project-trust";
+import { InheritControl } from "./InheritControl";
+import { inheritSummary } from "./session-env";
 import { commandSource, isPinned, removeArgs, updateArgs } from "./market-view";
 import {
   creatableKind,
@@ -216,6 +218,13 @@ export function ResourcesPanel({
               </button>
             )}
           </div>
+        )}
+        {view?.inherit && !editing && (
+          // 상위 폴더 .pi에서 물려받는 것 (host-agent inherit.ts). 목록의 "상위 폴더" 배지가 그것들이다
+          <details className="inherit-box">
+            <summary>상위 폴더 리소스: {inheritSummary(view.inherit)}</summary>
+            <InheritControl hostId={hostId} info={view.inherit} sessionOpen={Boolean(onReload)} onChanged={() => void load()} />
+          </details>
         )}
         {view && view.diagnostics.length > 0 && (
           <div className="banner warn">

@@ -2,7 +2,7 @@ import { rnum } from "./app-tunables";
 /**
  * Pi get_tree 결과(세션 항목 트리)를 화면에 그릴 행 목록으로 바꾸는 순수 함수 (설계 §4.1 세션 트리).
  *
- * - 한 갈래로 이어지는 대화는 같은 깊이로 이어 그리고, 자식이 둘 이상인 곳(분기)에서만 들여쓴다
+ * - 한 분기로 이어지는 대화는 같은 깊이로 이어 그리고, 자식이 둘 이상인 곳(분기)에서만 들여쓴다
  * - 현재 위치(leafId)까지의 경로를 표시한다
  * - fork는 사용자 메시지에서만 할 수 있다 (Pi RPC fork 명령의 제약)
  * - 시스템 메시지, 사용량 기록, 확장 내부 항목처럼 대화 흐름에 의미 없는 항목은 숨기고 자식은 그대로 잇는다
@@ -28,7 +28,7 @@ export interface TreeRow {
   active: boolean;
   /** 현재 위치(leaf) */
   isLeaf: boolean;
-  /** 형제가 있는 갈래의 시작 */
+  /** 형제가 있는 분기의 시작 */
   branchStart: boolean;
   canFork: boolean;
 }
@@ -46,7 +46,7 @@ export function layoutTree(tree: TreeNode[], leafId: string | null | undefined):
       stack.push({ node: ordered[i]!, depth, branchStart: branching });
     }
   };
-  // 루트가 여럿이면(탐색 API나 끊긴 부모) 각각을 갈래로 본다.
+  // 루트가 여럿이면(탐색 API나 끊긴 부모) 각각을 분기로 본다.
   pushChildren(tree, 0, tree.length > 1);
 
   while (stack.length > 0) {
@@ -68,7 +68,7 @@ export function layoutTree(tree: TreeNode[], leafId: string | null | undefined):
       rows.push(row);
     }
     const branching = node.children.length > 1;
-    // 숨긴 항목에서 시작한 갈래 표시는 첫 번째로 보이는 자식이 이어받는다.
+    // 숨긴 항목에서 시작한 분기 표시는 첫 번째로 보이는 자식이 이어받는다.
     pushChildren(node.children, branching ? depth + 1 : depth, branching || (!shown && branchStart));
   }
   return rows;
@@ -175,8 +175,8 @@ function toolsOf(row: TreeRow): string[] {
 }
 
 /**
- * 갈래 없이 이어지는 툴 호출 줄과, 같은 글의 설정 바뀜 줄을 한 줄로 접는다 (긴 작업에서 "툴 호출: bash"가 수십 줄 반복된다).
- * 현재 위치·라벨이 붙은 줄·갈래의 시작은 접지 않는다. 두 줄 이상일 때만 접는다.
+ * 분기 없이 이어지는 툴 호출 줄과, 같은 글의 설정 바뀜 줄을 한 줄로 접는다 (긴 작업에서 "툴 호출: bash"가 수십 줄 반복된다).
+ * 현재 위치·라벨이 붙은 줄·분기의 시작은 접지 않는다. 두 줄 이상일 때만 접는다.
  */
 export function groupRows(rows: TreeRow[]): TreeItem[] {
   const out: TreeItem[] = [];
@@ -220,13 +220,13 @@ export interface TreeFilter {
   view: TreeView;
   /** 글자 찾기 (대소문자 무시, 라벨 포함) */
   query: string;
-  /** 지금 이어지는 갈래(루트~현재 위치)만 */
+  /** 지금 이어지는 분기(루트~현재 위치)만 */
   currentOnly: boolean;
 }
 
 /**
  * 트리 줄을 거른다 (그리기 전, 접기 전에). 현재 위치(leaf)는 보기 종류와 관계없이 남긴다 (글자 찾기에는 걸린다).
- * 들여쓰기(depth)는 그대로 두어 갈래 모양을 잃지 않는다.
+ * 들여쓰기(depth)는 그대로 두어 분기 모양을 잃지 않는다.
  */
 export function filterRows(rows: TreeRow[], filter: TreeFilter): TreeRow[] {
   const query = filter.query.trim().toLowerCase();

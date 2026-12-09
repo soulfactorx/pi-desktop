@@ -3264,7 +3264,7 @@ details > summary.settings-section {
   }
 }
 
-/* 컴팩션·갈래 요약: 눌러서 요약문을 펼친다 */
+/* 컴팩션·분기 요약: 눌러서 요약문을 펼친다 */
 .notice-detail > summary {
   cursor: pointer;
 }

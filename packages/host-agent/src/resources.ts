@@ -7,6 +7,7 @@ import type {
   ResourceDiagnosticInfo,
   ResourceItem,
   ResourcesView,
+  InheritInfo,
 } from "@pi-desktop/host-protocol";
 
 /**
@@ -50,6 +51,8 @@ export interface ResourceSdk extends TrustSdk {
     agentDir: string;
     settingsManager: unknown;
     noExtensions: boolean;
+    additionalSkillPaths?: string[];
+    additionalPromptTemplatePaths?: string[];
   }) => {
     reload(): Promise<void>;
     getSkills(): {
@@ -66,15 +69,32 @@ export interface ResourceSdk extends TrustSdk {
   };
 }
 
-export async function listResources(sdk: ResourceSdk, cwd: string, agentDir: string): Promise<ResourcesView> {
+export async function listResources(sdk: ResourceSdk, cwd: string, agentDir: string, inherit?: InheritInfo): Promise<ResourcesView> {
   const info = await stat(cwd).catch(() => undefined);
   if (!info?.isDirectory()) throw new Error(`작업 폴더를 찾을 수 없습니다: ${cwd}`);
 
   const settingsManager = sdk.SettingsManager.create(cwd, agentDir);
   const packages = new sdk.DefaultPackageManager({ cwd, agentDir, settingsManager });
   const resolved = await packages.resolve(async () => "skip");
-  const loader = new sdk.DefaultResourceLoader({ cwd, agentDir, settingsManager, noExtensions: true });
+  // 상위 폴더에서 물려받는 것(inherit.ts)은 세션과 같이 명령줄 경로로 더해, 이름·설명을 같은 방식으로 읽는다.
+  const inheritedFrom = new Map<string, string>();
+  for (const source of inherit?.sources ?? []) {
+    for (const path of [...source.skills, ...source.prompts, ...source.extensions]) inheritedFrom.set(path, source.dir);
+  }
+  const loader = new sdk.DefaultResourceLoader({
+    cwd,
+    agentDir,
+    settingsManager,
+    noExtensions: true,
+    additionalSkillPaths: (inherit?.sources ?? []).flatMap((s) => s.skills),
+    additionalPromptTemplatePaths: (inherit?.sources ?? []).flatMap((s) => s.prompts),
+  });
   await loader.reload();
+  /** 상위 폴더에서 물려받은 것이면 scope "inherited", source는 그 폴더 (스킬은 폴더로 넘겨 SKILL.md로 돌아온다) */
+  const inheritedSource = (path: string, info: PiSourceInfo) => {
+    const dir = inheritedFrom.get(path) ?? [...inheritedFrom.entries()].find(([p]) => isInside(path, p))?.[1];
+    return dir ? { scope: "inherited", source: dir, fromPackage: false } : sourceOf(info);
+  };
 
   const { skills, diagnostics: skillDiagnostics } = loader.getSkills();
   const { prompts, diagnostics: promptDiagnostics } = loader.getPrompts();
@@ -85,7 +105,7 @@ export async function listResources(sdk: ResourceSdk, cwd: string, agentDir: str
     ...(p.argumentHint ? { argumentHint: p.argumentHint } : {}),
     path: p.filePath,
     enabled: true,
-    ...sourceOf(p.sourceInfo),
+    ...inheritedSource(p.filePath, p.sourceInfo),
   }));
   const skillItems: ResourceItem[] = skills.map((s) => ({
     name: s.name,
@@ -93,7 +113,7 @@ export async function listResources(sdk: ResourceSdk, cwd: string, agentDir: str
     path: s.filePath,
     enabled: true,
     disableModelInvocation: s.disableModelInvocation,
-    ...sourceOf(s.sourceInfo),
+    ...inheritedSource(s.filePath, s.sourceInfo),
   }));
 
   return {
@@ -112,7 +132,12 @@ export async function listResources(sdk: ResourceSdk, cwd: string, agentDir: str
     // 꺼 둔 프롬프트·스킬은 로더가 돌려주지 않으므로 경로 해석 결과에서 채운다.
     prompts: [...promptItems, ...disabledItems(resolved.prompts, promptName)],
     skills: [...skillItems, ...disabledItems(resolved.skills, skillName)],
-    extensions: resolved.extensions.map((r) => resolvedItem(r, extensionName)),
+    extensions: [
+      ...resolved.extensions.map((r) => resolvedItem(r, extensionName)),
+      ...(inherit?.sources ?? []).flatMap((source) =>
+        source.extensions.map((path): ResourceItem => ({ name: extensionName(path), path, enabled: true, scope: "inherited", source: source.dir, fromPackage: false })),
+      ),
+    ],
     themes: resolved.themes.map((r) => resolvedItem(r, (path) => basename(path, extname(path)))),
     packages: packages.listConfiguredPackages().map((p) => ({
       source: p.source,
@@ -120,6 +145,7 @@ export async function listResources(sdk: ResourceSdk, cwd: string, agentDir: str
       filtered: p.filtered,
       ...(p.installedPath ? { installedPath: p.installedPath } : {}),
     })),
+    ...(inherit ? { inherit } : {}),
     diagnostics: [
       ...promptDiagnostics.map((d) => diagnostic("prompt", d)),
       ...skillDiagnostics.map((d) => diagnostic("skill", d)),

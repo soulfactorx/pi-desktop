@@ -60,7 +60,7 @@ export type ChatItem =
       key: string;
       level: "info" | "error";
       text: string;
-      /** 눌러서 펼쳐 보는 내용 (컴팩션·갈래 요약의 요약문, Markdown) */
+      /** 눌러서 펼쳐 보는 내용 (컴팩션·분기 요약의 요약문, Markdown) */
       detail?: string;
     };
 
@@ -442,9 +442,9 @@ export function snapshotState(messages: unknown[], lastSeq: number, running: boo
         break;
       }
       case "branchSummary": {
-        // 트리에서 다른 위치로 옮기며 떠난 갈래의 요약
+        // 트리에서 다른 위치로 옮기며 떠난 분기의 요약
         const detail = summaryText(message.summary);
-        items.push({ kind: "notice", key, level: "info", text: "떠난 갈래의 요약", ...(detail ? { detail } : {}) });
+        items.push({ kind: "notice", key, level: "info", text: "떠난 분기의 요약", ...(detail ? { detail } : {}) });
         break;
       }
       default:

@@ -98,6 +98,8 @@ export function createPiDesktopApi(t: ApiTransport, shell: PiDesktopApi["shell"]
     listDir: (hostId, path) => t.invoke(IpcChannels.listDir, hostId, path),
     makeDir: (hostId, parent, name) => t.invoke(IpcChannels.makeDir, hostId, parent, name),
     listResources: (hostId, cwd) => t.invoke(IpcChannels.listResources, hostId, cwd),
+    folderEnv: (hostId, cwd) => t.invoke(IpcChannels.folderEnv, hostId, cwd),
+    setFolderInherit: (hostId, cwd, mode) => t.invoke(IpcChannels.setFolderInherit, hostId, cwd, mode),
     marketSearch: (query, from) => t.invoke(IpcChannels.marketSearch, query, from),
     marketDetail: (name) => t.invoke(IpcChannels.marketDetail, name),
     githubBrowse: (spec) => t.invoke(IpcChannels.githubBrowse, spec),
