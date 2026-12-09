@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { SessionSummary } from "@pi-desktop/host-protocol/messages";
 import { groupRows, isGroup, layoutTree, type TreeItem, type TreeNode, type TreeRow } from "./session-tree";
+import { type FlatTreeNode, unflattenTree } from "../shared/tree-flat";
 
 /** 줄 종류 표시 (색은 테마의 --tree-*) */
 const KIND_MARK: Record<TreeRow["kind"], { mark: string; title: string }> = {
@@ -37,8 +38,10 @@ export function TreePanel({ hostId, session, disabled, onFork, onNavigate, versi
     try {
       const response = await window.piDesktop.sendCommand(hostId, session.sessionId, { type: "get_tree" });
       if (response.success !== true) throw new Error(String(response.error ?? "트리를 받지 못했습니다"));
-      const data = response.data as { tree?: TreeNode[]; leafId?: string | null } | undefined;
-      setRows(groupRows(layoutTree(data?.tree ?? [], data?.leafId)));
+      // 메인은 트리를 평평한 목록(nodes)으로 넘긴다 (깊은 트리는 contextBridge를 넘지 못한다, 이슈 #262)
+      const data = response.data as { tree?: TreeNode[]; nodes?: FlatTreeNode[]; leafId?: string | null } | undefined;
+      const tree = data?.tree ?? (data?.nodes ? unflattenTree<TreeNode>(data.nodes) : []);
+      setRows(groupRows(layoutTree(tree, data?.leafId)));
       setError(undefined);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
