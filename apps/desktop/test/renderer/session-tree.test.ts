@@ -1,6 +1,6 @@
 import { describe as suite, expect, it } from "vitest";
 import { describe, layoutTree, type TreeNode } from "../../src/renderer/session-tree";
-import { groupRows, isGroup, type TreeRow } from "../../src/renderer/session-tree";
+import { countLines, filterRows, groupRows, isGroup, type TreeRow } from "../../src/renderer/session-tree";
 
 let clock = 0;
 /** 트리 노드를 만든다. 시간 순서는 만든 순서. */
@@ -129,5 +129,44 @@ suite("groupRows (반복되는 툴 호출 접기)", () => {
     ]);
     expect(items.map((i) => (isGroup(i) ? `[${i.members.map((m) => m.id).join(",")}]` : i.id))).toEqual(["[m1,m2]", "m3", "t1", "t2", "[t3,t4]", "t5"]);
     expect(items[0]!.text).toBe("thinking → medium ×2");
+  });
+});
+
+suite("filterRows·countLines (대화 갈래 거르기)", () => {
+  const row = (id: string, kind: TreeRow["kind"], text: string, extra: Partial<TreeRow> = {}): TreeRow => ({
+    id,
+    depth: 0,
+    kind,
+    text,
+    active: true,
+    isLeaf: false,
+    branchStart: false,
+    canFork: kind === "user",
+    ...extra,
+  });
+  const rows = [
+    row("u1", "user", "첫 질문"),
+    row("t1", "tool", "툴 호출: bash"),
+    row("a1", "assistant", "첫 답"),
+    row("u2", "user", "다른 질문", { active: false, branchStart: true, depth: 1, label: "실험" }),
+    row("m1", "meta", "모델 → x/y"),
+    row("a2", "assistant", "마지막 답", { isLeaf: true }),
+  ];
+
+  it("보기 종류로 거르되 현재 위치는 남기고, 찾기는 글·라벨에서, 지금 줄기만도 고른다", () => {
+    const ids = (f: Parameters<typeof filterRows>[1]) => filterRows(rows, f).map((r) => r.id);
+    expect(ids({ view: "questions", query: "", currentOnly: false })).toEqual(["u1", "u2", "a2"]);
+    expect(ids({ view: "conversation", query: "", currentOnly: false })).toEqual(["u1", "a1", "u2", "a2"]);
+    expect(ids({ view: "all", query: "", currentOnly: false })).toEqual(["u1", "t1", "a1", "u2", "m1", "a2"]);
+    expect(ids({ view: "all", query: "실험", currentOnly: false })).toEqual(["u2"]);
+    expect(ids({ view: "all", query: "  질문 ", currentOnly: false })).toEqual(["u1", "u2"]);
+    expect(ids({ view: "questions", query: "", currentOnly: true })).toEqual(["u1", "a2"]);
+  });
+
+  it("대화 줄기 수는 끝의 수다", () => {
+    const leaf = (id: string): TreeNode => ({ entry: { id }, children: [] });
+    expect(countLines([])).toBe(0);
+    expect(countLines([{ entry: { id: "a" }, children: [{ entry: { id: "b" }, children: [leaf("c")] }] }])).toBe(1);
+    expect(countLines([{ entry: { id: "a" }, children: [leaf("b"), { entry: { id: "c" }, children: [leaf("d"), leaf("e")] }] }])).toBe(3);
   });
 });

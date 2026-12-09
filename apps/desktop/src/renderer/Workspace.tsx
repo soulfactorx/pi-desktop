@@ -676,8 +676,8 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
       {
         id: "tree",
         group: "세션",
-        title: treeOpen ? "트리 닫기" : "트리 열기",
-        keywords: "tree fork 분기",
+        title: treeOpen ? "대화 갈래(트리) 닫기" : "대화 갈래(트리) 열기",
+        keywords: "tree fork 분기 트리 갈래 되돌아가기",
         disabled: !session,
         run: () => setTreeOpen((v) => !v),
       },
@@ -817,7 +817,7 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
         return;
       case "fork":
         setTreeOpen(true);
-        setInfo("트리에서 분기할 메시지를 고른 뒤 \"여기서 분기\"를 누르세요.");
+        setInfo("대화 갈래에서 질문을 고른 뒤 \"새 세션으로 갈라내기\"를 누르세요.");
         return;
       case "clone":
         await branchSession({ type: "clone" });
