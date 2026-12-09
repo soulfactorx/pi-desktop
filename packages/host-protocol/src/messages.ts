@@ -119,6 +119,10 @@ export const Methods = {
   fsSearch: "fs.search",
   /** 작업 폴더에서 Pi가 불러오는 리소스 목록 (AGENTS.md·프롬프트·스킬·확장, 읽기 전용) */
   resourcesList: "resources.list",
+  /** 작업 폴더의 환경: git 저장소, 상위 폴더 리소스 상속 (세션 환경 창) */
+  folderEnv: "folder.env",
+  /** 폴더의 상위 리소스 상속 방식을 정한다 (상속+하위 / 하위 전용) */
+  folderInheritSet: "folder.inheritSet",
   /** 작업 폴더의 프로젝트 신뢰 상태 (Pi의 trust.json·defaultProjectTrust) */
   trustGet: "trust.get",
   /** 프로젝트 신뢰 결정을 Pi의 trust.json에 저장한다 */
@@ -553,6 +557,79 @@ export interface SessionOpenParams {
  * 작업 폴더의 프로젝트 신뢰 (Pi security.md "Project trust").
  * .pi/의 확장·스킬·프롬프트·설정 등은 신뢰한 폴더에서만 불러온다. AGENTS.md는 신뢰와 상관없이 불러온다.
  */
+/**
+ * 상위 폴더 리소스 상속 (Pi Desktop이 더한다).
+ * Pi는 작업 폴더의 .pi/(스킬·프롬프트·확장·패키지)만 읽는다. 그래서 하위 폴더에서 세션을 열면 상위 폴더의 .pi/가 빠진다.
+ * Pi Desktop은 세션을 열 때 상위 폴더들의 .pi/ 리소스를 찾아 --skill·--prompt-template·-e로 넘긴다.
+ * - inherit(기본): 상위 리소스 + 이 폴더 리소스. 이름이 같으면 가까운 폴더 것이 이긴다
+ * - own: 이 폴더 리소스만. 이 폴더보다 아래에서 연 세션도 이 폴더 위로는 올라가지 않는다
+ * AGENTS.md(CLAUDE.md)는 Pi가 원래 상위 폴더까지 모두 읽으므로 이 설정과 상관없다.
+ */
+export type InheritMode = "inherit" | "own";
+
+export interface InheritSourceInfo {
+  /** .pi/가 있는 상위 폴더 */
+  dir: string;
+  /** used: 불러옴, untrusted: 신뢰하지 않은 폴더라 건너뜀, shadowed: 모두 가까운 폴더의 같은 이름에 가려짐 */
+  status: "used" | "untrusted" | "shadowed";
+  /** 이 폴더에서 정한 방식 (정한 적 없으면 없다) */
+  mode?: InheritMode;
+  skills: string[];
+  prompts: string[];
+  extensions: string[];
+}
+
+export interface InheritInfo {
+  cwd: string;
+  /** 이 폴더에 정한 방식. 정한 적 없으면 inherit */
+  mode: InheritMode;
+  /** 사용자가 직접 정했는지 */
+  explicit: boolean;
+  /** 이 폴더에 자기 .pi/가 있는지 */
+  ownConfig: boolean;
+  /** 가까운 폴더부터. own이면 비어 있다 */
+  sources: InheritSourceInfo[];
+  /** "하위 전용"으로 정한 상위 폴더에서 멈췄으면 그 폴더 */
+  stoppedAt?: string;
+}
+
+export interface GitInfo {
+  /** 저장소 맨 위 폴더 */
+  root: string;
+  /** 지금 브랜치. 브랜치가 아니면(detached) 없다 */
+  branch?: string;
+  /** 지금 커밋 (짧은 SHA) */
+  head?: string;
+  /** 마지막 커밋 제목 */
+  subject?: string;
+  /** origin 주소 (계정·토큰은 지운다) */
+  remote?: string;
+  /** 바뀐(추적·미추적) 파일 수 */
+  changed: number;
+  /** 원격 브랜치보다 앞선·뒤진 커밋 수 */
+  ahead?: number;
+  behind?: number;
+  /** 작업 폴더가 worktree면 true */
+  worktree?: boolean;
+}
+
+export interface FolderEnvParams {
+  cwd: string;
+}
+
+export interface FolderEnv {
+  cwd: string;
+  /** git 저장소 안이 아니거나 git이 없으면 없다 */
+  git?: GitInfo;
+  inherit: InheritInfo;
+}
+
+export interface FolderInheritSetParams {
+  cwd: string;
+  /** null이면 정한 것을 지운다 (기본값 inherit로) */
+  mode: InheritMode | null;
+}
+
 export interface ProjectTrustInfo {
   cwd: string;
   /** 신뢰가 필요한 프로젝트 리소스가 있는지. 없으면 결정할 것이 없다 */
@@ -925,6 +1002,8 @@ export interface ResourcesView {
   themes: ResourceItem[];
   packages: ConfiguredPackageInfo[];
   diagnostics: ResourceDiagnosticInfo[];
+  /** 상위 폴더에서 물려받는 리소스 (항목은 prompts·skills·extensions에 scope "inherited"로도 들어 있다) */
+  inherit?: InheritInfo;
 }
 
 export interface FsMakeDirParams {

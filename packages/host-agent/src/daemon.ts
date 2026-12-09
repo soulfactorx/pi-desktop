@@ -18,6 +18,9 @@ import {
   type FsListDirParams,
   type FsMakeDirParams,
   type ResourcesListParams,
+  type FolderEnv,
+  type FolderEnvParams,
+  type FolderInheritSetParams,
   type ProjectTrustInfo,
   type TrustSetParams,
   type ResourceCreateParams,
@@ -126,6 +129,8 @@ import { isUpdateTarget, runPiUpdate } from "./pi-update";
 import { ensureBridge, ensureManage } from "./bridge";
 import { listDirectories, makeDirectory } from "./dir-list";
 import { listResources, type ResourceSdk } from "./resources";
+import { loadInheritStore, planInheritance, setInheritMode, type InheritSdk } from "./inherit";
+import { gitInfo } from "./git-info";
 import { projectTrust, setProjectTrust, trustArgs, type TrustSdk } from "./trust";
 import { createResourceFile, defaultPackagesRoot, readResourceFile, writeResourceFile } from "./resource-files";
 import { importResource } from "./resource-import";
@@ -589,6 +594,13 @@ export class AgentDaemon {
       const bridge = this.env.PI_DESKTOP_NO_BRIDGE ? undefined : await ensureBridge(join(agentHome(this.env), "bridge"));
       // 에이전트가 대화로 확장·스킬·MCP를 관리하는 툴 (DESIGN-APPS.md §3.5 3단계). 끄려면 PI_DESKTOP_NO_MANAGE=1
       const manage = this.env.PI_DESKTOP_NO_MANAGE ? undefined : await ensureManage(join(agentHome(this.env), "bridge")).catch(() => undefined);
+      // 상위 폴더 .pi/의 리소스를 물려준다 (inherit.ts). 찾다가 실패해도 세션은 연다. 끄려면 PI_DESKTOP_NO_INHERIT=1
+      const inherited = this.env.PI_DESKTOP_NO_INHERIT
+        ? []
+        : await this.inheritArgs(p.cwd, pi).catch((e: unknown) => {
+            this.log(`상위 리소스를 찾지 못했습니다 (${p.cwd}): ${e instanceof Error ? e.message : String(e)}`);
+            return [] as string[];
+          });
       const session = new AgentSession({
         cwd: p.cwd,
         pi,
@@ -596,7 +608,7 @@ export class AgentDaemon {
         nodePath: pi.nodePath ?? process.execPath,
         sessionFile: p.sessionFile,
         forkFrom: p.forkFrom,
-        piArgs: [...(p.piArgs ?? []), ...trustArgs(p.trust), ...(bridge ? ["-e", bridge] : []), ...(manage ? ["-e", manage] : [])],
+        piArgs: [...(p.piArgs ?? []), ...trustArgs(p.trust), ...inherited, ...(bridge ? ["-e", bridge] : []), ...(manage ? ["-e", manage] : [])],
         // 관리 툴이 툴 설명문을 적어 두고 읽는 곳 (데몬 홈, DESIGN-APPS.md §7)
         env: { ...this.env, ...pi.env, ...p.env, PI_DESKTOP_TOOL_TEXTS_HOME: agentHome(this.env) },
         journalCapacity: this.options.journalCapacity ?? (Number(this.env.PI_DESKTOP_JOURNAL_CAPACITY) || undefined),
@@ -974,9 +986,29 @@ export class AgentDaemon {
       if (typeof cwd !== "string" || !cwd) throw new JsonRpcError(ErrorCodes.InvalidParams, "cwd가 필요합니다");
       const pi = await locatePi({ env: this.env });
       const sdk = (await loadPiSdk(pi)) as unknown as ResourceSdk;
-      return listResources(sdk, cwd, agentDirOf(this.env)).catch((e: unknown) => {
+      const agentDir = agentDirOf(this.env);
+      const inherit = this.env.PI_DESKTOP_NO_INHERIT
+        ? undefined
+        : await planInheritance(sdk as unknown as InheritSdk, cwd, agentDir, await loadInheritStore(agentHome(this.env))).catch(() => undefined);
+      return listResources(sdk, cwd, agentDir, inherit?.info).catch((e: unknown) => {
         throw new JsonRpcError(ErrorCodes.InvalidParams, e instanceof Error ? e.message : String(e));
       });
+    });
+
+    peer.handle(Methods.folderEnv, async (params): Promise<FolderEnv> => {
+      const cwd = (params as Partial<FolderEnvParams> | undefined)?.cwd;
+      if (typeof cwd !== "string" || !cwd) throw new JsonRpcError(ErrorCodes.InvalidParams, "cwd가 필요합니다");
+      const [git, plan] = await Promise.all([gitInfo(cwd).catch(() => undefined), this.inheritPlan(cwd)]);
+      return { cwd, ...(git ? { git } : {}), inherit: plan.info };
+    });
+
+    peer.handle(Methods.folderInheritSet, async (params): Promise<FolderEnv> => {
+      const p = params as Partial<FolderInheritSetParams> | undefined;
+      if (typeof p?.cwd !== "string" || !p.cwd) throw new JsonRpcError(ErrorCodes.InvalidParams, "cwd가 필요합니다");
+      if (p.mode !== null && p.mode !== "inherit" && p.mode !== "own") throw new JsonRpcError(ErrorCodes.InvalidParams, "mode는 inherit·own·null입니다");
+      await setInheritMode(agentHome(this.env), p.cwd, p.mode);
+      const [git, plan] = await Promise.all([gitInfo(p.cwd).catch(() => undefined), this.inheritPlan(p.cwd)]);
+      return { cwd: p.cwd, ...(git ? { git } : {}), inherit: plan.info };
     });
 
     // 리소스 파일 오류는 사용자에게 보여 줄 문구이므로 InvalidParams로 그대로 넘긴다.
@@ -1120,6 +1152,18 @@ export class AgentDaemon {
   }
 
   /** 이 연결 기준의 입력 권한 */
+  /** 상위 폴더 리소스 상속 계획 (inherit.ts) */
+  private async inheritPlan(cwd: string, pi?: Awaited<ReturnType<typeof locatePi>>) {
+    const sdk = (await loadPiSdk(pi ?? (await locatePi({ env: this.env })))) as unknown as InheritSdk;
+    return planInheritance(sdk, cwd, agentDirOf(this.env), await loadInheritStore(agentHome(this.env)));
+  }
+
+  private async inheritArgs(cwd: string, pi: Awaited<ReturnType<typeof locatePi>>): Promise<string[]> {
+    const plan = await this.inheritPlan(cwd, pi);
+    if (plan.args.length > 0) this.log(`상위 폴더 리소스 ${plan.args.length / 2}개를 물려줍니다 (${plan.info.sources.map((s) => s.dir).join(", ")})`);
+    return plan.args;
+  }
+
   private writerState(client: Client, sessionId: string): WriterState {
     const writer = this.writers.get(sessionId);
     return writer === undefined ? "none" : writer === client.id ? "you" : "other";
