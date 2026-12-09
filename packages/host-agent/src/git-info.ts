@@ -13,7 +13,10 @@ export async function gitInfo(cwd: string, git = "git"): Promise<GitInfo | undef
         resolve(error ? undefined : stdout.trim()),
       );
     });
-  const top = await run(["rev-parse", "--show-toplevel", "--git-dir", "--git-common-dir"]);
+  // --path-format=absolute는 git 2.31부터. 예전 git이면 그냥 묻는다 (한쪽이 상대 경로로 올 수 있다)
+  const top =
+    (await run(["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir"])) ??
+    (await run(["rev-parse", "--show-toplevel", "--git-dir", "--git-common-dir"]));
   if (!top) return undefined;
   const [root, gitDir, commonDir] = top.split(/\r?\n/);
   if (!root) return undefined;
@@ -35,12 +38,21 @@ export async function gitInfo(cwd: string, git = "git"): Promise<GitInfo | undef
     info.ahead = Number(m[1]);
     info.behind = Number(m[2]);
   }
-  // 하위 폴더에서 물으면 한쪽은 상대 경로로 온다. 작업 폴더 기준으로 맞춰 비교한다
-  if (gitDir && commonDir && resolve(cwd, gitDir) !== resolve(cwd, commonDir)) info.worktree = true;
+  // worktree면 git-dir(.git/worktrees/<이름>)과 공용 git-dir이 다르다.
+  // Windows git은 C:/a/b처럼 "/"로 주므로 구분자·대소문자를 맞춰 비교한다
+  if (gitDir && commonDir && samePath(resolve(cwd, gitDir), resolve(cwd, commonDir)) === false) info.worktree = true;
   return info;
 }
 
 /** https://user:token@github.com/a/b → https://github.com/a/b */
 export function redactRemote(url: string): string {
   return url.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^@/]+@/i, "$1");
+}
+
+function samePath(a: string, b: string): boolean {
+  const norm = (p: string) => {
+    const n = p.replace(/\\/g, "/").replace(/\/+$/, "");
+    return process.platform === "win32" ? n.toLowerCase() : n;
+  };
+  return norm(a) === norm(b);
 }
