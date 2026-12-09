@@ -219,6 +219,8 @@ textarea {
   display: flex;
   flex-direction: column;
   height: 100%;
+  /* 안의 칸이 넘쳐도 창 전체가 스크롤되어 아래로 내려가지 않게 자른다 (clip은 포커스·스크립트로도 스크롤되지 않는다) */
+  overflow: clip;
 }
 
 .tabbar {
@@ -788,6 +790,7 @@ button.small {
 
 .composer {
   position: relative;
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   padding: 8px 16px 12px;
