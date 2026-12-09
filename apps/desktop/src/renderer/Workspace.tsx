@@ -147,6 +147,19 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
   useEffect(() => {
     if (activeCwd) setCwd(activeCwd);
   }, [activeCwd]);
+  /**
+   * 새 세션 줄(폴더 입력·폴더 선택·새 세션)은 세션을 보는 동안에는 감추고, "+ 새 세션"을 누를 때만 연다.
+   * 지금 세션의 폴더와 새 세션을 시작할 폴더를 헷갈리는 사람이 많았다. 보는 세션이 없으면 늘 보인다.
+   */
+  const viewing = Boolean(session || follow);
+  const [newOpen, setNewOpen] = useState(false);
+  const showNewRow = !viewing || newOpen;
+  // 다른 세션으로 옮기거나 새 세션이 열리면 접는다
+  useEffect(() => setNewOpen(false), [session?.sessionId, follow?.path]);
+  const startNew = () => {
+    setNewOpen(true);
+    setTimeout(() => root.current?.querySelector<HTMLInputElement>(".toolbar .cwd")?.select(), 30);
+  };
   const [draft, setDraftState] = useState("");
   const [commands, setCommands] = useState<PiCommand[] | undefined>();
   const [busy, setBusy] = useState(false);
@@ -544,6 +557,16 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
     const ready = Boolean(session) && connected && !lost;
     const idle = ready && !chat.running;
     const list: PaletteCommand[] = [...appCommands];
+    if (viewing) {
+      list.push({
+        id: "session-new-pick",
+        group: "세션",
+        title: "새 세션 시작 (폴더 고르기)",
+        keywords: "new session folder cwd 새 세션 폴더",
+        disabled: !connected,
+        run: startNew,
+      });
+    }
     if (session) {
       list.push({
         id: "session-new-here",
@@ -921,7 +944,10 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
       case "folder-pick":
         if (osPicker) void guard(async () => {
           const picked = await window.piDesktop.pickDirectory();
-          if (picked) setCwd(picked);
+          if (picked) {
+            setCwd(picked);
+            setNewOpen(true);
+          }
         });
         else setFolderBrowserOpen(true);
         return;
@@ -1096,6 +1122,11 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
             Dev Mode{devMode.waiting ? " · 반영 대기" : devMode.status ? ` · ${devMode.status.error ? "실패" : devMode.status.text}` : " · 감시 중"}
           </button>
         )}
+        {viewing && !newOpen && (
+          <button type="button" className="new-session-open" disabled={!connected} onClick={startNew} title="새 세션을 시작할 폴더를 고릅니다">
+            + 새 세션
+          </button>
+        )}
         {connected && resourcesCwd && (
           <button type="button" onClick={() => setResourcesOpen(true)} title="이 폴더에서 Pi가 불러오는 AGENTS.md·프롬프트·스킬·확장">
             리소스
@@ -1118,9 +1149,10 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
         )}
       </header>
 
-      <section className="toolbar">
-        <label className="toolbar-label" htmlFor={`cwd-${tabId}`} title="새 세션을 시작할 폴더입니다. 지금 보고 있는 세션의 폴더는 상단 바에 있습니다.">
-          새 세션 폴더
+      {showNewRow && (
+      <section className={`toolbar${viewing ? " new-session-row" : ""}`} onKeyDown={(e) => viewing && e.key === "Escape" && setNewOpen(false)}>
+        <label className="toolbar-label" htmlFor={`cwd-${tabId}`} title="새 세션을 시작할 폴더입니다. 지금 보고 있는 세션은 그대로 둡니다.">
+          새 세션을 시작할 폴더
         </label>
         <input
           id={`cwd-${tabId}`}
@@ -1169,10 +1201,16 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
               여는 중…
             </>
           ) : (
-            "새 세션"
+            "새 세션 시작"
           )}
         </button>
+        {viewing && (
+          <button type="button" onClick={() => setNewOpen(false)} aria-label="새 세션 줄 닫기" title="닫기 (Esc)">
+            닫기
+          </button>
+        )}
       </section>
+      )}
 
       {connection.status === "disconnected" && connection.gaveUp && (
         // 연달아 연결하지 못해 자동으로 다시 붙기를 멈췄다. 이유를 보이고, 고친 뒤 다시 연결하게 한다.
@@ -1760,6 +1798,7 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
             setNewFolderOpen(false);
             setCwd(path);
             if (startSession) void guard(() => openSession(path));
+            else setNewOpen(true);
           }}
           onClose={() => setNewFolderOpen(false)}
         />
@@ -1774,7 +1813,10 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
             if (browseForParent.current) {
               browseForParent.current(path);
               browseForParent.current = undefined;
-            } else setCwd(path);
+            } else {
+              setCwd(path);
+              setNewOpen(true);
+            }
           }}
           onClose={() => {
             setFolderBrowserOpen(false);

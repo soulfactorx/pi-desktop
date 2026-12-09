@@ -4002,6 +4002,17 @@ details > summary.settings-section {
   white-space: nowrap;
 }
 
+/* 세션을 보는 중에 "+ 새 세션"으로 연 새 세션 줄: 지금 세션과 다른 일임을 눈에 띄게 */
+.toolbar.new-session-row {
+  background: color-mix(in srgb, var(--accent) 8%, var(--panel));
+  border-bottom-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+}
+
+.toolbar.new-session-row .toolbar-label {
+  color: var(--accent);
+  font-weight: 600;
+}
+
 .session-meta-label {
   padding: 1px 6px;
   border: 1px solid var(--border);
@@ -4132,11 +4143,6 @@ details > summary.settings-section {
   }
 
   .toolbar-label {
-    display: none;
-  }
-
-  /* 새 세션 폴더 줄은 세션을 보는 동안 서랍과 함께 연다 */
-  .app.has-session:not(.drawer-open) .toolbar {
     display: none;
   }
 
