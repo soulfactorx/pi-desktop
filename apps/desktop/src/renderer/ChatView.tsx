@@ -61,7 +61,7 @@ export function ChatView({
         scroller={scroller}
         turnSelector=".msg.user"
         textSelector=".msg-user-text"
-        turnsHint="화면의 대화 안에서 그 질문으로 스크롤만 합니다. 지난 질문으로 되돌아가 다시 묻거나 새 세션으로 갈라내려면 위의 '대화 갈래(트리)'를 여세요."
+        turnsHint="화면의 대화 안에서 그 질문으로 스크롤만 합니다. 지난 질문으로 되돌아가 다시 묻거나 새 세션으로 갈라내려면 위의 '대화 분기(트리)'를 여세요."
       />
       {onQuote && <QuoteAsk root={scroller} onQuote={onQuote} />}
       {lightbox.element}

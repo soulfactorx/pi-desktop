@@ -492,7 +492,7 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
   function moveInTree(move: TreeMove) {
     setTreeMove(undefined);
     void guard(async () => {
-      setInfo(move.summarize || move.instructions ? "떠나는 갈래를 요약하고 옮기는 중..." : undefined);
+      setInfo(move.summarize || move.instructions ? "떠나는 분기를 요약하고 옮기는 중..." : undefined);
       try {
         await navigateTree(move);
       } finally {
@@ -676,8 +676,8 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
       {
         id: "tree",
         group: "세션",
-        title: treeOpen ? "대화 갈래(트리) 닫기" : "대화 갈래(트리) 열기",
-        keywords: "tree fork 분기 트리 갈래 되돌아가기",
+        title: treeOpen ? "대화 분기(트리) 닫기" : "대화 분기(트리) 열기",
+        keywords: "tree fork 분기 갈래 트리 되돌아가기",
         disabled: !session,
         run: () => setTreeOpen((v) => !v),
       },
@@ -817,7 +817,7 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
         return;
       case "fork":
         setTreeOpen(true);
-        setInfo("대화 갈래에서 질문을 고른 뒤 \"새 세션으로 갈라내기\"를 누르세요.");
+        setInfo("대화 분기에서 질문을 고른 뒤 \"새 세션으로 갈라내기\"를 누르세요.");
         return;
       case "clone":
         await branchSession({ type: "clone" });
@@ -1477,7 +1477,7 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
           ]}
         >
           <p className="tree-move-target">“{treeMove.text}”</p>
-          지금 갈래를 떠나 이 위치에서 이어 씁니다. 떠나는 갈래는 트리에 남아 언제든 돌아올 수 있습니다. 요약하면 떠나는 갈래의 내용을
+          지금 분기를 떠나 이 위치에서 이어 씁니다. 떠나는 분기는 트리에 남아 언제든 돌아올 수 있습니다. 요약하면 떠나는 분기의 내용을
           LLM이 요약해 옮긴 위치에 남겨, 이어지는 대화가 그 내용을 알 수 있습니다. 질문으로 옮기면 그 질문은 입력창에 채워집니다.
         </ChoiceDialog>
       )}

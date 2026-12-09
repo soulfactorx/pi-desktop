@@ -177,9 +177,9 @@ export function SessionBar(props: Props) {
         className={treeOpen ? "toggled" : ""}
         aria-pressed={treeOpen}
         onClick={onToggleTree}
-        title="대화 갈래(세션 트리): 지난 질문으로 되돌아가 다시 묻거나, 새 세션으로 갈라냅니다"
+        title="대화 분기(세션 트리): 지난 질문으로 되돌아가 다시 묻거나, 새 세션으로 갈라냅니다"
       >
-        대화 갈래
+        대화 분기
       </button>
     </section>
   );

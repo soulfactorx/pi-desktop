@@ -1887,7 +1887,7 @@ button.toggled {
   color: var(--text);
 }
 
-/* 지금 이어지는 줄기가 아닌 갈래는 흐리게 (현재 줄기가 눈에 띄게) */
+/* 지금 이어지는 줄기가 아닌 분기는 흐리게 (현재 줄기가 눈에 띄게) */
 .tree-row:not(.active) {
   opacity: 0.6;
 }
@@ -1918,6 +1918,33 @@ button.toggled {
 .tree-row.kind-meta,
 .tree-row.kind-tool {
   font-size: 12px;
+}
+
+/* 질문/답 세트: 질문 줄이 세트의 머리(굵게·옅은 배경), 다음 질문 앞에 구분선, 답·툴 줄은 세트 안쪽으로 */
+.tree-row.turn-head {
+  font-weight: 600;
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+
+.tree-row.turn-next {
+  margin-top: 6px;
+  position: relative;
+}
+
+.tree-row.turn-next::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -4px;
+  border-top: 1px solid var(--border);
+  pointer-events: none;
+}
+
+.tree-row.in-turn {
+  margin-left: 10px;
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--accent) 25%, transparent);
+  border-radius: 0 4px 4px 0;
 }
 
 .tree-row.leaf {
@@ -1966,7 +1993,7 @@ button.toggled {
   background: color-mix(in srgb, var(--accent) 16%, transparent);
 }
 
-/* 대화 갈래 거르기: 찾기 · 보기(질문/질문·답/전체) · 지금 줄기만 */
+/* 대화 분기 거르기: 찾기 · 보기(질문/질문·답/전체) · 지금 줄기만 */
 .tree-filter {
   display: flex;
   flex-wrap: wrap;
@@ -4608,7 +4635,7 @@ details > summary.settings-section {
   resize: vertical;
 }
 
-/* 컴팩션·갈래 요약: 눌러서 요약문을 펼친다 */
+/* 컴팩션·분기 요약: 눌러서 요약문을 펼친다 */
 .notice-detail > summary {
   cursor: pointer;
 }

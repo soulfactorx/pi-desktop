@@ -178,7 +178,7 @@ export const DAEMON_TUNABLES: readonly TunableDef[] = [
     id: "daemon.treeTimeoutMinutes",
     group: "데몬 · 세션",
     label: "트리 이동 기다리는 시간",
-    purpose: "대화 트리에서 다른 갈래로 옮길 때(요약 포함) 이 시간까지 기다립니다. 요약이 긴 대화에서 자꾸 끊기면 늘리세요.",
+    purpose: "대화 트리에서 다른 분기로 옮길 때(요약 포함) 이 시간까지 기다립니다. 요약이 긴 대화에서 자꾸 끊기면 늘리세요.",
     kind: "number",
     default: 10,
     unit: "분",

@@ -59,7 +59,7 @@ function helpSeen(): boolean {
 }
 
 /**
- * 대화 갈래(세션 트리) 패널 (설계 §4.1). Pi get_tree로 대화가 어디서 갈라졌는지 보여준다.
+ * 대화 분기(세션 트리) 패널 (설계 §4.1). Pi get_tree로 대화가 어디서 갈라졌는지 보여준다.
  * 줄을 누르면 아래에 그 줄로 할 수 있는 일(되돌아가 다시 묻기, 새 세션으로 갈라내기)과 무엇이 일어나는지를 보여준다.
  * 질문 바로가기(대화 칸의 ☰)는 화면 스크롤만 하고, 이 패널은 대화의 위치 자체를 옮긴다.
  */
@@ -128,10 +128,23 @@ export function TreePanel({ hostId, session, disabled, onFork, onNavigate, versi
     remember(HELP_KEY, "1");
   };
 
+  // 질문 하나와 그 뒤의 답·툴 줄을 한 세트로 보이게: 질문 줄은 세트의 머리(구분선·배경), 나머지는 그 안쪽
+  const turnClass = useMemo(() => {
+    const map = new Map<string, string>();
+    let seenQuestion = false;
+    for (const item of items) {
+      if (item.kind === "user") {
+        map.set(item.id, seenQuestion ? " turn-head turn-next" : " turn-head");
+        seenQuestion = true;
+      } else if (seenQuestion) map.set(item.id, " in-turn");
+    }
+    return map;
+  }, [items]);
+
   const renderRow = (row: TreeRow, member = false) => (
     <li
       key={row.id}
-      className={`tree-row kind-${row.kind}${row.active ? " active" : ""}${row.isLeaf ? " leaf" : ""}${row.branchStart ? " branch" : ""}${member ? " member" : ""}${row.id === selected ? " selected" : ""}`}
+      className={`tree-row kind-${row.kind}${member ? " in-turn" : (turnClass.get(row.id) ?? "")}${row.active ? " active" : ""}${row.isLeaf ? " leaf" : ""}${row.branchStart ? " branch" : ""}${member ? " member" : ""}${row.id === selected ? " selected" : ""}`}
       style={{ paddingLeft: `${8 + row.depth * 14 + (member ? 16 : 0)}px` }}
       aria-selected={row.id === selected}
       onClick={() => setSelected((s) => (s === row.id ? undefined : row.id))}
@@ -156,7 +169,7 @@ export function TreePanel({ hostId, session, disabled, onFork, onNavigate, versi
     <aside className="tree-panel">
       <div className="tree-head">
         <h3 className="sidebar-title" title="세션 트리">
-          대화 갈래
+          대화 분기
         </h3>
         <div className="tree-actions">
           <button type="button" className={help ? "on" : ""} onClick={() => (help ? closeHelp() : setHelp(true))} title="이 패널은 무엇인가요?">
@@ -168,7 +181,7 @@ export function TreePanel({ hostId, session, disabled, onFork, onNavigate, versi
           <button type="button" disabled={disabled} onClick={onClone} title="지금 위치까지의 대화를 새 세션으로 복제합니다. 이 세션은 그대로입니다">
             복제
           </button>
-          <button type="button" onClick={onClose} aria-label="대화 갈래 닫기">
+          <button type="button" onClick={onClose} aria-label="대화 분기 닫기">
             닫기
           </button>
         </div>
@@ -201,13 +214,13 @@ export function TreePanel({ hostId, session, disabled, onFork, onNavigate, versi
       {help && (
         <div className="tree-help">
           <p>
-            <strong>대화 갈래</strong>는 이 세션의 대화가 어디서 갈라졌는지 보여줍니다. 질문으로 화면을 옮기기만 하려면 대화 칸 오른쪽 아래의{" "}
+            <strong>대화 분기</strong>는 이 세션의 대화가 어디서 갈라졌는지 보여줍니다. 질문으로 화면을 옮기기만 하려면 대화 칸 오른쪽 아래의{" "}
             <b>☰ 질문 바로가기</b>를 쓰세요.
           </p>
           <ul>
             <li>
-              <b>되돌아가 다시 묻기</b>: 지난 질문을 고르고 되돌아가면, 그 질문이 입력창에 채워집니다. 고쳐 보내면 그 자리에서 대화가 새 갈래로
-              이어지고, 원래 대화는 지워지지 않고 다른 갈래(↳)로 남아 언제든 다시 돌아올 수 있습니다.
+              <b>되돌아가 다시 묻기</b>: 지난 질문을 고르고 되돌아가면, 그 질문이 입력창에 채워집니다. 고쳐 보내면 그 자리에서 대화가 새 분기로
+              이어지고, 원래 대화는 지워지지 않고 다른 분기(↳)로 남아 언제든 다시 돌아올 수 있습니다.
             </li>
             <li>
               <b>새 세션으로 갈라내기</b>: 이 세션은 그대로 두고, 고른 질문 직전까지를 담은 새 세션을 만듭니다.
@@ -235,7 +248,7 @@ export function TreePanel({ hostId, session, disabled, onFork, onNavigate, versi
           return [
             <li
               key={item.id}
-              className={`tree-row kind-${item.kind} group${item.active ? " active" : ""}${item.branchStart ? " branch" : ""}`}
+              className={`tree-row kind-${item.kind} group${turnClass.get(item.id) ?? ""}${item.active ? " active" : ""}${item.branchStart ? " branch" : ""}`}
               style={{ paddingLeft: `${8 + item.depth * 14}px` }}
             >
               <button type="button" className="tree-group-toggle" aria-expanded={expanded} onClick={toggle} title={expanded ? "접기" : "펼치기"}>
@@ -294,7 +307,7 @@ function TreeActions({
             이 질문으로 되돌아가 다시 묻기
           </button>
           <p className="tree-picked-note">
-            이 세션 안에서 이 질문 직전으로 돌아가고, 질문이 입력창에 채워집니다. 고쳐서 보내면 새 갈래가 생기고, 지금까지의 대화는 다른 갈래로 남습니다.
+            이 세션 안에서 이 질문 직전으로 돌아가고, 질문이 입력창에 채워집니다. 고쳐서 보내면 새 분기가 생기고, 지금까지의 대화는 다른 분기로 남습니다.
           </p>
           <button type="button" disabled={disabled} onClick={() => onFork(row.id)}>
             이 질문 직전에서 새 세션으로 갈라내기
@@ -306,7 +319,7 @@ function TreeActions({
           <button type="button" className="primary" disabled={disabled} onClick={() => onNavigate(row.id, row.text)}>
             이 답 뒤로 되돌아가 이어 쓰기
           </button>
-          <p className="tree-picked-note">이 답까지만 이어진 상태로 돌아가 다음 질문을 씁니다. 그 뒤의 대화는 다른 갈래로 남습니다.</p>
+          <p className="tree-picked-note">이 답까지만 이어진 상태로 돌아가 다음 질문을 씁니다. 그 뒤의 대화는 다른 분기로 남습니다.</p>
         </>
       ) : (
         <p className="tree-picked-note">툴 호출·설정 줄로는 되돌아갈 수 없습니다. 위나 아래의 질문·답을 고르세요.</p>

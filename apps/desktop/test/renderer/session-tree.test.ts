@@ -13,7 +13,7 @@ const assistant = (content: unknown[]) => ({ type: "message", message: { role: "
 const at = (second: number) => new Date(second * 1000).toISOString();
 
 suite("layoutTree", () => {
-  it("한 갈래 대화는 같은 깊이로, 분기에서만 들여쓰고 현재 경로를 표시한다", () => {
+  it("한 분기 대화는 같은 깊이로, 분기에서만 들여쓰고 현재 경로를 표시한다", () => {
     clock = 0;
     // u1 → a1 → u2 → a2(leaf 아님)
     //          └→ u3 → a3 (leaf)
@@ -116,7 +116,7 @@ suite("groupRows (반복되는 툴 호출 접기)", () => {
     expect(group.canFork).toBe(false);
   });
 
-  it("같은 설정 바뀜만 접고, 현재 위치·갈래 시작·라벨·깊이가 다른 줄은 접지 않는다", () => {
+  it("같은 설정 바뀜만 접고, 현재 위치·분기 시작·라벨·깊이가 다른 줄은 접지 않는다", () => {
     const items = groupRows([
       row("m1", "meta", "thinking → medium"),
       row("m2", "meta", "thinking → medium"),
@@ -132,7 +132,7 @@ suite("groupRows (반복되는 툴 호출 접기)", () => {
   });
 });
 
-suite("filterRows·countLines (대화 갈래 거르기)", () => {
+suite("filterRows·countLines (대화 분기 거르기)", () => {
   const row = (id: string, kind: TreeRow["kind"], text: string, extra: Partial<TreeRow> = {}): TreeRow => ({
     id,
     depth: 0,
