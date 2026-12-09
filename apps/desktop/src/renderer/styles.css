@@ -219,6 +219,8 @@ textarea {
   display: flex;
   flex-direction: column;
   height: 100%;
+  /* 안의 칸이 넘쳐도 창 전체가 스크롤되어 아래로 내려가지 않게 자른다 (clip은 포커스·스크립트로도 스크롤되지 않는다) */
+  overflow: clip;
 }
 
 .tabbar {
@@ -788,6 +790,7 @@ button.small {
 
 .composer {
   position: relative;
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   padding: 8px 16px 12px;
@@ -1884,8 +1887,14 @@ button.toggled {
   color: var(--text);
 }
 
-.tree-row.kind-user:not(.active) {
-  opacity: 0.85;
+/* 지금 이어지는 줄기가 아닌 갈래는 흐리게 (현재 줄기가 눈에 띄게) */
+.tree-row:not(.active) {
+  opacity: 0.6;
+}
+
+.tree-row:not(.active):hover,
+.tree-row.selected {
+  opacity: 1;
 }
 
 .tree-group-toggle {
@@ -1947,6 +1956,147 @@ button.toggled {
 .tree-row:hover .tree-fork,
 .tree-fork:focus-visible {
   visibility: visible;
+}
+
+.tree-head {
+  flex-wrap: wrap;
+}
+
+.tree-actions button.on {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+/* 대화 갈래 거르기: 찾기 · 보기(질문/질문·답/전체) · 지금 줄기만 */
+.tree-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 8px;
+}
+
+.tree-filter input[type="search"] {
+  flex: 1 1 140px;
+  min-width: 0;
+  padding: 3px 8px;
+  font-size: 12px;
+}
+
+.tree-view button {
+  font-size: 12px;
+  padding: 2px 8px;
+}
+
+.tree-current-only {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.tree-summary {
+  width: 100%;
+  margin: 6px 0 0;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.tree-help {
+  margin: 8px 4px 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-2);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.tree-help p,
+.tree-help ul {
+  margin: 0 0 6px;
+}
+
+.tree-help ul {
+  padding-left: 18px;
+}
+
+.tree-help li {
+  margin-bottom: 4px;
+}
+
+.tree-empty,
+.tree-pick-hint {
+  margin: 10px 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.tree-row {
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.tree-row:hover {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+
+.tree-row.selected {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* 갈라진 곳 표시 */
+.tree-branch-mark {
+  flex-shrink: 0;
+  margin-left: -12px;
+  width: 10px;
+  color: var(--accent);
+  font-size: 12px;
+}
+
+/* 고른 줄로 할 수 있는 일: 패널 아래에 붙어 있다 */
+.tree-picked {
+  position: sticky;
+  bottom: -10px;
+  margin: 10px -8px -10px;
+  padding: 10px 10px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+  box-shadow: 0 -4px 12px rgb(0 0 0 / 8%);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tree-picked-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.tree-picked-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.tree-picked > button {
+  text-align: left;
+  font-size: 13px;
+}
+
+.tree-picked-note {
+  margin: -2px 0 4px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--muted);
 }
 
 /* ── 팔로우 모드 ──────────────────────────────────────── */
@@ -4248,6 +4398,8 @@ details > summary.settings-section {
   position: sticky;
   bottom: 8px;
   height: 0;
+  /* 대화가 짧아도(다른 세션으로 옮긴 직후 등) 칸 맨 아래에 붙는다. 대화 칸이 세로 flex가 아니면 영향 없음 */
+  margin-top: auto;
   display: flex;
   justify-content: flex-end;
   /* 높이 0인 줄에서 안쪽이 제 높이를 갖게 (늘어나면 0이 되어 아래로 넘쳐 잘린다) */
@@ -5475,4 +5627,14 @@ img.zoomable {
   border-radius: 6px;
   padding: 6px 8px;
   white-space: pre-wrap;
+}
+
+/* 질문 바로가기 아래 안내 (다른 목록과 무엇이 다른지) */
+.chat-nav-hint {
+  margin: 0;
+  padding: 6px 10px 8px;
+  border-top: 1px solid var(--border);
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.45;
 }

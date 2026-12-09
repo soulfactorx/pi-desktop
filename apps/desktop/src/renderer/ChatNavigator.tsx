@@ -10,11 +10,14 @@ export function ChatNavigator({
   scroller,
   turnSelector,
   textSelector,
+  turnsHint,
 }: {
   scroller: RefObject<HTMLElement | null>;
   turnSelector: string;
   /** 질문 목록에 보일 글이 질문 요소 안의 일부(시각 등 제외)면 그 선택자 */
   textSelector?: string;
+  /** 질문 목록 아래에 붙일 안내 (다른 목록과 무엇이 다른지 등) */
+  turnsHint?: string;
 }) {
   const [panel, setPanel] = useState<"turns" | "search" | undefined>();
   const [scrollable, setScrollable] = useState(false);
@@ -73,15 +76,41 @@ export function ChatNavigator({
     setCurrentTurn(tops.indexOf(target));
   };
 
+  const readTurns = () =>
+    turnElements().map((t, index) => {
+      const source = (textSelector && t.querySelector(textSelector)) || t;
+      return { index, text: (source.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 120) || "(이미지)" };
+    });
+
   const openTurns = () => {
-    setTurns(
-      turnElements().map((t, index) => {
-        const source = (textSelector && t.querySelector(textSelector)) || t;
-        return { index, text: (source.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 120) || "(이미지)" };
-      }),
-    );
+    setTurns(readTurns());
     setPanel((p) => (p === "turns" ? undefined : "turns"));
   };
+
+  // 질문 목록이 열린 채로 대화가 바뀌면(다른 세션으로 옮김, 새 질문) 목록도 바꾼다.
+  // 예전에는 옛 세션의 목록이 남고, 짧은 세션에서는 목록이 대화 끝(화면 위쪽)에 붙어 엉뚱한 곳에 떴다
+  useEffect(() => {
+    const el = scroller.current;
+    if (panel !== "turns" || !el) return;
+    let frame = 0;
+    const refresh = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const next = readTurns();
+        setTurns((prev) => (prev.length === next.length && prev.every((t, i) => t.text === next[i]!.text) ? prev : next));
+      });
+    };
+    const observer = new MutationObserver((records) => {
+      // 이 도구 자신(목록)이 바뀐 것은 보지 않는다
+      if (records.every((r) => self.current?.contains(r.target))) return;
+      refresh();
+    });
+    observer.observe(el, { childList: true, subtree: true });
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [panel]);
 
   const jumpToTurn = (index: number) => {
     const target = turnElements()[index];
@@ -247,7 +276,7 @@ export function ChatNavigator({
             style={{ maxHeight: Math.max(120, (scroller.current?.clientHeight ?? 400) - 64) }}
           >
             <div className="chat-nav-panel-head">
-              <strong>질문 {turns.length}개</strong>
+              <strong title="화면의 대화에서 그 질문이 있는 곳으로 스크롤합니다">질문 바로가기 · {turns.length}개</strong>
               <button type="button" onClick={closePanel} aria-label="닫기">
                 ×
               </button>
@@ -266,6 +295,7 @@ export function ChatNavigator({
                 ))}
               </ol>
             )}
+            {turnsHint && <p className="chat-nav-hint">{turnsHint}</p>}
           </div>
         )}
         {panel === "search" && (
@@ -310,7 +340,7 @@ export function ChatNavigator({
           <button type="button" onClick={() => scrollTo(scroller.current?.scrollHeight ?? 0)} title="맨 아래로" aria-label="맨 아래로">
             ⤓
           </button>
-          <button type="button" className={panel === "turns" ? "on" : ""} onClick={openTurns} title="질문 목록" aria-label="질문 목록">
+          <button type="button" className={panel === "turns" ? "on" : ""} onClick={openTurns} title="질문 바로가기 (이 대화의 질문으로 스크롤)" aria-label="질문 바로가기">
             ☰
           </button>
           <button

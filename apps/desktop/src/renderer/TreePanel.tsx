@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { SessionSummary } from "@pi-desktop/host-protocol/messages";
-import { groupRows, isGroup, layoutTree, type TreeItem, type TreeNode, type TreeRow } from "./session-tree";
+import { countLines, filterRows, groupRows, isGroup, layoutTree, type TreeItem, type TreeNode, type TreeRow, type TreeView } from "./session-tree";
+import { type FlatTreeNode, unflattenTree } from "../shared/tree-flat";
 
 /** 줄 종류 표시 (색은 테마의 --tree-*) */
 const KIND_MARK: Record<TreeRow["kind"], { mark: string; title: string }> = {
@@ -23,22 +24,66 @@ interface Props {
   onClose: () => void;
 }
 
+const VIEWS: Array<{ id: TreeView; label: string; title: string }> = [
+  { id: "questions", label: "질문", title: "내가 한 질문만 봅니다 (가장 간단)" },
+  { id: "conversation", label: "질문·답", title: "질문과 Pi의 답을 봅니다" },
+  { id: "all", label: "전체", title: "툴 호출·설정 바뀜까지 모두 봅니다" },
+];
+
+const VIEW_KEY = "pi-desktop.tree-view";
+const HELP_KEY = "pi-desktop.tree-help-seen";
+
+function loadView(): TreeView {
+  try {
+    const v = localStorage.getItem(VIEW_KEY);
+    return v === "conversation" || v === "all" || v === "questions" ? v : "questions";
+  } catch {
+    return "questions";
+  }
+}
+
+function remember(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // 저장할 수 없으면 이번만
+  }
+}
+
+function helpSeen(): boolean {
+  try {
+    return localStorage.getItem(HELP_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 /**
- * 세션 트리 패널 (설계 §4.1). Pi get_tree로 대화의 분기 구조를 보여준다.
- * 사용자 메시지에서 "여기서 분기"를 누르면 그 질문 직전에서 새 세션으로 갈라지고, 질문은 입력창에 채워진다.
+ * 대화 갈래(세션 트리) 패널 (설계 §4.1). Pi get_tree로 대화가 어디서 갈라졌는지 보여준다.
+ * 줄을 누르면 아래에 그 줄로 할 수 있는 일(되돌아가 다시 묻기, 새 세션으로 갈라내기)과 무엇이 일어나는지를 보여준다.
+ * 질문 바로가기(대화 칸의 ☰)는 화면 스크롤만 하고, 이 패널은 대화의 위치 자체를 옮긴다.
  */
 export function TreePanel({ hostId, session, disabled, onFork, onNavigate, version, onClose, onClone }: Props) {
-  const [rows, setRows] = useState<TreeItem[]>([]);
+  const [rows, setRows] = useState<TreeRow[]>([]);
+  const [lines, setLines] = useState(1);
   // 펼친 묶음 (첫 줄 id)
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | undefined>();
+  const [view, setView] = useState<TreeView>(loadView);
+  const [query, setQuery] = useState("");
+  const [currentOnly, setCurrentOnly] = useState(false);
+  const [selected, setSelected] = useState<string | undefined>();
+  const [help, setHelp] = useState(() => !helpSeen());
 
   const load = useCallback(async () => {
     try {
       const response = await window.piDesktop.sendCommand(hostId, session.sessionId, { type: "get_tree" });
       if (response.success !== true) throw new Error(String(response.error ?? "트리를 받지 못했습니다"));
-      const data = response.data as { tree?: TreeNode[]; leafId?: string | null } | undefined;
-      setRows(groupRows(layoutTree(data?.tree ?? [], data?.leafId)));
+      // 메인은 트리를 평평한 목록(nodes)으로 넘긴다 (깊은 트리는 contextBridge를 넘지 못한다, 이슈 #262)
+      const data = response.data as { tree?: TreeNode[]; nodes?: FlatTreeNode[]; leafId?: string | null } | undefined;
+      const tree = data?.tree ?? (data?.nodes ? unflattenTree<TreeNode>(data.nodes) : []);
+      setRows(layoutTree(tree, data?.leafId));
+      setLines(countLines(tree));
       setError(undefined);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -49,6 +94,9 @@ export function TreePanel({ hostId, session, disabled, onFork, onNavigate, versi
   useEffect(() => {
     void load();
   }, [load, session.sessionFile, version]);
+
+  // 다른 세션으로 옮기면 고른 줄을 지운다
+  useEffect(() => setSelected(undefined), [session.sessionId, version]);
 
   // 실행이 끝날 때마다 새 항목이 생기므로 다시 읽는다.
   useEffect(() => {
@@ -65,12 +113,34 @@ export function TreePanel({ hostId, session, disabled, onFork, onNavigate, versi
     };
   }, [hostId, session.sessionId, load]);
 
+  const items: TreeItem[] = useMemo(() => groupRows(filterRows(rows, { view, query, currentOnly })), [rows, view, query, currentOnly]);
+  const questions = useMemo(() => rows.filter((r) => r.kind === "user").length, [rows]);
+  const picked = selected ? rows.find((r) => r.id === selected) : undefined;
+  const filtered = query.trim() !== "" || currentOnly;
+
+  const chooseView = (next: TreeView) => {
+    setView(next);
+    remember(VIEW_KEY, next);
+  };
+
+  const closeHelp = () => {
+    setHelp(false);
+    remember(HELP_KEY, "1");
+  };
+
   const renderRow = (row: TreeRow, member = false) => (
     <li
       key={row.id}
-      className={`tree-row kind-${row.kind}${row.active ? " active" : ""}${row.isLeaf ? " leaf" : ""}${row.branchStart ? " branch" : ""}${member ? " member" : ""}`}
+      className={`tree-row kind-${row.kind}${row.active ? " active" : ""}${row.isLeaf ? " leaf" : ""}${row.branchStart ? " branch" : ""}${member ? " member" : ""}${row.id === selected ? " selected" : ""}`}
       style={{ paddingLeft: `${8 + row.depth * 14 + (member ? 16 : 0)}px` }}
+      aria-selected={row.id === selected}
+      onClick={() => setSelected((s) => (s === row.id ? undefined : row.id))}
     >
+      {row.branchStart && (
+        <span className="tree-branch-mark" title="여기서 대화가 갈라졌습니다">
+          ↳
+        </span>
+      )}
       <span className={`tree-kind kind-${row.kind}`} title={KIND_MARK[row.kind].title}>
         {KIND_MARK[row.kind].mark}
       </span>
@@ -78,43 +148,81 @@ export function TreePanel({ hostId, session, disabled, onFork, onNavigate, versi
         {row.label && <span className="tree-label">{row.label}</span>}
         {row.text}
       </span>
-      {row.isLeaf && <span className="tree-here">현재</span>}
-      {!row.isLeaf && (row.kind === "user" || row.kind === "assistant") && (
-        <button type="button" className="tree-fork" disabled={disabled} title="이 세션 안에서 이 위치로 옮깁니다" onClick={() => onNavigate(row.id, row.text)}>
-          여기로
-        </button>
-      )}
-      {row.canFork && (
-        <button type="button" className="tree-fork" disabled={disabled} onClick={() => onFork(row.id)}>
-          여기서 분기
-        </button>
-      )}
+      {row.isLeaf && <span className="tree-here">지금 여기</span>}
     </li>
   );
 
   return (
     <aside className="tree-panel">
       <div className="tree-head">
-        <h3 className="sidebar-title">세션 트리</h3>
+        <h3 className="sidebar-title" title="세션 트리">
+          대화 갈래
+        </h3>
         <div className="tree-actions">
+          <button type="button" className={help ? "on" : ""} onClick={() => (help ? closeHelp() : setHelp(true))} title="이 패널은 무엇인가요?">
+            ?
+          </button>
           <button type="button" onClick={() => void load()} title="다시 읽기">
             새로고침
           </button>
-          <button type="button" disabled={disabled} onClick={onClone} title="현재 위치까지를 새 세션으로 복제합니다">
+          <button type="button" disabled={disabled} onClick={onClone} title="지금 위치까지의 대화를 새 세션으로 복제합니다. 이 세션은 그대로입니다">
             복제
           </button>
-          <button type="button" onClick={onClose} aria-label="트리 닫기">
+          <button type="button" onClick={onClose} aria-label="대화 갈래 닫기">
             닫기
           </button>
         </div>
+        <div className="tree-filter">
+          <input
+            type="search"
+            value={query}
+            placeholder="찾기 (질문·답의 글자)"
+            aria-label="트리에서 찾기"
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => e.key === "Escape" && setQuery("")}
+          />
+          <div className="segmented tree-view" role="radiogroup" aria-label="보기">
+            {VIEWS.map((v) => (
+              <button key={v.id} type="button" role="radio" aria-checked={view === v.id} className={view === v.id ? "on" : ""} title={v.title} onClick={() => chooseView(v.id)}>
+                {v.label}
+              </button>
+            ))}
+          </div>
+          <label className="tree-current-only" title="처음부터 지금 위치까지 이어지는 줄기만 봅니다">
+            <input type="checkbox" checked={currentOnly} onChange={(e) => setCurrentOnly(e.target.checked)} />
+            지금 줄기만
+          </label>
+        </div>
+        <p className="tree-summary">
+          질문 {questions}개 · {lines > 1 ? `대화 줄기 ${lines}개 (갈라진 곳은 ↳)` : "갈라진 곳 없음"}
+          {filtered && ` · ${items.length}줄 보임`}
+        </p>
       </div>
-      <p className="tree-hint">
-        “여기로”는 이 세션 안에서 그 위치로 옮겨 이어 씁니다 (TUI /tree). 질문으로 옮기면 질문이 입력창에 채워집니다. “여기서 분기”는
-        그 질문 직전에서 새 세션으로 갈라집니다.
-      </p>
+      {help && (
+        <div className="tree-help">
+          <p>
+            <strong>대화 갈래</strong>는 이 세션의 대화가 어디서 갈라졌는지 보여줍니다. 질문으로 화면을 옮기기만 하려면 대화 칸 오른쪽 아래의{" "}
+            <b>☰ 질문 바로가기</b>를 쓰세요.
+          </p>
+          <ul>
+            <li>
+              <b>되돌아가 다시 묻기</b>: 지난 질문을 고르고 되돌아가면, 그 질문이 입력창에 채워집니다. 고쳐 보내면 그 자리에서 대화가 새 갈래로
+              이어지고, 원래 대화는 지워지지 않고 다른 갈래(↳)로 남아 언제든 다시 돌아올 수 있습니다.
+            </li>
+            <li>
+              <b>새 세션으로 갈라내기</b>: 이 세션은 그대로 두고, 고른 질문 직전까지를 담은 새 세션을 만듭니다.
+            </li>
+            <li>진하게 보이는 줄이 지금 이어지는 대화, “지금 여기”가 다음 메시지가 붙을 곳입니다.</li>
+          </ul>
+          <button type="button" className="link" onClick={closeHelp}>
+            알겠습니다
+          </button>
+        </div>
+      )}
       {error && <p className="sidebar-error">{error}</p>}
+      {!error && items.length === 0 && <p className="tree-empty">{filtered ? "맞는 줄이 없습니다." : "아직 대화가 없습니다."}</p>}
       <ol className="tree">
-        {rows.flatMap((item) => {
+        {items.flatMap((item) => {
           if (!isGroup(item)) return [renderRow(item)];
           const expanded = open.has(item.id);
           const toggle = () =>
@@ -144,6 +252,66 @@ export function TreePanel({ hostId, session, disabled, onFork, onNavigate, versi
           ];
         })}
       </ol>
+      {picked ? (
+        <TreeActions row={picked} disabled={disabled} onNavigate={onNavigate} onFork={onFork} onClose={() => setSelected(undefined)} />
+      ) : (
+        rows.length > 0 && <p className="tree-pick-hint">줄을 누르면 그 위치로 할 수 있는 일이 여기에 나옵니다.</p>
+      )}
     </aside>
+  );
+}
+
+/** 고른 줄로 할 수 있는 일과, 누르면 무엇이 일어나는지 */
+function TreeActions({
+  row,
+  disabled,
+  onNavigate,
+  onFork,
+  onClose,
+}: {
+  row: TreeRow;
+  disabled: boolean;
+  onNavigate: (entryId: string, text: string) => void;
+  onFork: (entryId: string) => void;
+  onClose: () => void;
+}) {
+  return (
+    <div className="tree-picked" role="region" aria-label="고른 줄">
+      <div className="tree-picked-head">
+        <span className={`tree-kind kind-${row.kind}`}>{KIND_MARK[row.kind].mark}</span>
+        <span className="tree-picked-text" title={row.text}>
+          {row.text}
+        </span>
+        <button type="button" className="link" onClick={onClose} aria-label="고르기 취소">
+          ×
+        </button>
+      </div>
+      {row.isLeaf ? (
+        <p className="tree-picked-note">지금 여기입니다. 새 메시지는 이 줄 뒤에 이어집니다.</p>
+      ) : row.kind === "user" ? (
+        <>
+          <button type="button" className="primary" disabled={disabled} onClick={() => onNavigate(row.id, row.text)}>
+            이 질문으로 되돌아가 다시 묻기
+          </button>
+          <p className="tree-picked-note">
+            이 세션 안에서 이 질문 직전으로 돌아가고, 질문이 입력창에 채워집니다. 고쳐서 보내면 새 갈래가 생기고, 지금까지의 대화는 다른 갈래로 남습니다.
+          </p>
+          <button type="button" disabled={disabled} onClick={() => onFork(row.id)}>
+            이 질문 직전에서 새 세션으로 갈라내기
+          </button>
+          <p className="tree-picked-note">이 세션은 그대로 두고, 이 질문 직전까지의 대화를 담은 새 세션을 엽니다.</p>
+        </>
+      ) : row.kind === "assistant" ? (
+        <>
+          <button type="button" className="primary" disabled={disabled} onClick={() => onNavigate(row.id, row.text)}>
+            이 답 뒤로 되돌아가 이어 쓰기
+          </button>
+          <p className="tree-picked-note">이 답까지만 이어진 상태로 돌아가 다음 질문을 씁니다. 그 뒤의 대화는 다른 갈래로 남습니다.</p>
+        </>
+      ) : (
+        <p className="tree-picked-note">툴 호출·설정 줄로는 되돌아갈 수 없습니다. 위나 아래의 질문·답을 고르세요.</p>
+      )}
+      {disabled && !row.isLeaf && <p className="tree-picked-note">Pi가 일하는 중이거나 연결이 끊겨 지금은 옮길 수 없습니다.</p>}
+    </div>
   );
 }

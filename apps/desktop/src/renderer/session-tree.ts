@@ -212,3 +212,43 @@ export function groupRows(rows: TreeRow[]): TreeItem[] {
   }
   return out;
 }
+
+/** 트리 보기: 질문만 · 질문과 답 · 툴 호출·설정까지 모두 */
+export type TreeView = "questions" | "conversation" | "all";
+
+export interface TreeFilter {
+  view: TreeView;
+  /** 글자 찾기 (대소문자 무시, 라벨 포함) */
+  query: string;
+  /** 지금 이어지는 갈래(루트~현재 위치)만 */
+  currentOnly: boolean;
+}
+
+/**
+ * 트리 줄을 거른다 (그리기 전, 접기 전에). 현재 위치(leaf)는 보기 종류와 관계없이 남긴다 (글자 찾기에는 걸린다).
+ * 들여쓰기(depth)는 그대로 두어 갈래 모양을 잃지 않는다.
+ */
+export function filterRows(rows: TreeRow[], filter: TreeFilter): TreeRow[] {
+  const query = filter.query.trim().toLowerCase();
+  return rows.filter((row) => {
+    if (filter.currentOnly && !row.active) return false;
+    if (!row.isLeaf) {
+      if (filter.view === "questions" && row.kind !== "user") return false;
+      if (filter.view === "conversation" && row.kind !== "user" && row.kind !== "assistant") return false;
+    }
+    if (query && !row.text.toLowerCase().includes(query) && !row.label?.toLowerCase().includes(query)) return false;
+    return true;
+  });
+}
+
+/** 대화 줄기 수 = 끝(자식 없는 항목)의 수. 1이면 갈라진 적 없는 한 줄 대화 */
+export function countLines(tree: TreeNode[]): number {
+  let ends = 0;
+  const stack = [...tree];
+  while (stack.length > 0) {
+    const node = stack.pop()!;
+    if (node.children.length === 0) ends++;
+    else stack.push(...node.children);
+  }
+  return ends;
+}
