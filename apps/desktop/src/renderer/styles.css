@@ -5671,3 +5671,173 @@ img.zoomable {
   color: var(--muted);
   line-height: 1.45;
 }
+
+/* ── 세션 환경 창 (SessionEnvPanel) ─────────────────────────────── */
+/* 상단 바 "지금 세션 <폴더>": 눌러서 세션 환경을 연다 */
+button.session-meta {
+  border: 1px solid transparent;
+  background: none;
+  padding: 2px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+button.session-meta:hover,
+button.session-meta:focus-visible {
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.modal.session-env {
+  width: min(760px, 94vw);
+  max-height: 88vh;
+  overflow: auto;
+}
+
+.env-section {
+  margin: 14px 0 0;
+}
+
+.env-section h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+
+.env-section h3 .link {
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.env-row {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: baseline;
+  padding: 3px 0;
+  font-size: 13px;
+}
+
+.env-label {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.env-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.env-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.env-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.env-files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 260px;
+  overflow: auto;
+  font-size: 12px;
+}
+
+.env-files li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 2px 0;
+}
+
+.env-file-path {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, Consolas, monospace;
+}
+
+.env-action.edit,
+.env-action.write {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+/* 상위 폴더 리소스 상속 (InheritControl) */
+.inherit-control .segmented {
+  display: inline-flex;
+  margin-bottom: 6px;
+}
+
+.inherit-summary {
+  margin: 4px 0;
+  font-size: 13px;
+}
+
+.inherit-sources {
+  list-style: none;
+  margin: 4px 0;
+  padding: 0;
+  font-size: 12px;
+}
+
+.inherit-source {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 8px;
+  border-left: 2px solid var(--accent);
+  margin-bottom: 4px;
+}
+
+.inherit-source.untrusted,
+.inherit-source.shadowed {
+  border-left-color: var(--border);
+  opacity: 0.75;
+}
+
+.inherit-dir {
+  font-family: ui-monospace, Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+
+.inherit-counts {
+  color: var(--muted);
+}
+
+.inherit-note {
+  margin: 4px 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.inherit-note.warn {
+  color: var(--warn);
+}
+
+.inherit-box {
+  margin: 6px 0;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.inherit-box > summary {
+  cursor: pointer;
+}
+
+@media (max-width: 720px) {
+  .env-row {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}

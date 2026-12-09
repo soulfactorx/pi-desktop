@@ -46,6 +46,7 @@ import { QueuePanel, RetryBanner } from "./RunStatus";
 import { SessionBar } from "./SessionBar";
 import { Sidebar } from "./Sidebar";
 import { TreePanel } from "./TreePanel";
+import { SessionEnvPanel } from "./SessionEnvPanel";
 import { useSessionInfo } from "./use-session-info";
 import { staleProviders } from "./session-refresh";
 import { disconnectedBadgeText } from "./connection-view";
@@ -185,6 +186,8 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
   const [agentReplaceAsk, setAgentReplaceAsk] = useState(false);
   const [sshHostsOpen, setSshHostsOpen] = useState(false);
   const [resourcesOpen, setResourcesOpen] = useState(false);
+  /** 세션 환경 창 (SessionEnvPanel) */
+  const [envOpen, setEnvOpen] = useState(false);
   const [marketOpen, setMarketOpen] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [playgroundOpen, setPlaygroundOpen] = useState(false);
@@ -568,6 +571,13 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
       });
     }
     if (session) {
+      list.push({
+        id: "session-env",
+        group: "세션",
+        title: "세션 환경 보기 (폴더·git·리소스·다룬 파일)",
+        keywords: "env environment git folder files 환경 저장소 파일 상속",
+        run: () => setEnvOpen(true),
+      });
       list.push({
         id: "session-new-here",
         group: "세션",
@@ -1105,12 +1115,14 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
         <div className="spacer" />
         {session && (
           // 아래 입력줄(새 세션을 시작할 폴더)과 헷갈리지 않게 "지금 세션"의 폴더 이름만 보이고, 전체 경로는 툴팁에 둔다.
-          <div
+          <button
+            type="button"
             className="session-meta"
-            title={`지금 보고 있는 세션의 폴더: ${session.cwd}\nPi ${session.piVersion}${session.sessionFile ? `\n${session.sessionFile}` : ""}`}
+            onClick={() => setEnvOpen(true)}
+            title={`지금 보고 있는 세션의 폴더: ${session.cwd}\nPi ${session.piVersion}${session.sessionFile ? `\n${session.sessionFile}` : ""}\n\n눌러서 세션 환경(폴더·git 저장소·리소스·다룬 파일)을 봅니다`}
           >
             <span className="session-meta-label">지금 세션</span> {baseName(session.cwd)}
-          </div>
+          </button>
         )}
         {devMode.on && (
           <button
@@ -1662,6 +1674,23 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
         </ChoiceDialog>
       )}
       {active && <Toasts toasts={ui.toasts} onDismiss={dismissToast} />}
+      {active && envOpen && session && (
+        <SessionEnvPanel
+          hostId={hostId}
+          hostLabel={hostLabel}
+          cwd={session.cwd}
+          {...(session.sessionFile ? { sessionFile: session.sessionFile } : {})}
+          piVersion={session.piVersion}
+          live={!lost}
+          items={chat.items}
+          {...(canReveal ? { onReveal: (path: string) => void guardQuiet(async () => void (await window.piDesktop.revealFile(hostId, session.cwd, path))) } : {})}
+          onOpenResources={() => {
+            setEnvOpen(false);
+            setResourcesOpen(true);
+          }}
+          onClose={() => setEnvOpen(false)}
+        />
+      )}
       {active && resourcesOpen && resourcesCwd && (
         <ResourcesPanel
           hostId={hostId}
