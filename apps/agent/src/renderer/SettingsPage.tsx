@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { TunablesPanel } from "@pi-desktop/tunables-ui";
 import { isWebClient } from "./clipboard-images";
 import { useNextPromptEnabled } from "../../../desktop/src/renderer/next-prompt";
+import { NextPromptModelSelect } from "../../../desktop/src/renderer/NextPromptModel";
 
 /**
  * Agent 설정. 셸이 하나로 갖는 것은 여기 두지 않는다 (설계 DESIGN-ONE-APP.md §7):
@@ -16,6 +17,14 @@ export function SettingsPage({ onError }: { onError: (message: string) => void }
   }, []);
   const web = isWebClient();
   const [nextPromptOn, setNextPromptOn] = useNextPromptEnabled();
+  // 예측 모델 선택지: 지금 호스트의 Pi가 쓸 수 있는 모델
+  const [predictModels, setPredictModels] = useState<Array<{ provider: string; id: string }>>([]);
+  useEffect(() => {
+    window.piAgent.piSetup().then(
+      (setup) => setPredictModels(setup.models),
+      () => undefined,
+    );
+  }, []);
   return (
     <div className="page">
       <header className="page-head">
@@ -35,9 +44,13 @@ export function SettingsPage({ onError }: { onError: (message: string) => void }
             <input type="checkbox" checked={nextPromptOn} onChange={(e) => setNextPromptOn(e.target.checked)} />
             <span>다음 입력 예측 (기본 켜짐)</span>
           </label>
+          <div className="next-prompt-model-row">
+            <span>예측에 쓸 모델</span>
+            <NextPromptModelSelect models={predictModels} disabled={!nextPromptOn} />
+          </div>
           <p className="muted small-text">
-            답이 끝나면 다음에 칠 말을 예측해 비어 있는 입력창에 흐린 글로 보입니다. Tab(휴대폰은 "예측 채우기")으로 채우고 Esc로 치웁니다. 답마다
-            대화 모델을 한 번 더 짧게 부르므로 그만큼 토큰을 씁니다. 이 기기에만 적용됩니다.
+            답이 끝나면 다음에 칠 말을 예측해 비어 있는 입력창에 흐린 글로 보입니다. Tab(휴대폰은 "예측 채우기")으로 채우고 Esc로 치웁니다. 모델이
+            "자동"이면 지금 대화의 모델을 씁니다. 답마다 한 번 더 부르므로 가볍고 싼 모델을 고르면 비용과 기다림이 줄어듭니다. 이 기기에만 적용됩니다.
           </p>
         </section>
 

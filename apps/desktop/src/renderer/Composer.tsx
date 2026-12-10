@@ -75,6 +75,8 @@ interface ComposerProps {
   onNextPromptDismiss?: () => void;
   /** 예측을 끈다 (입력창 아래 "끄기") */
   onNextPromptOff?: () => void;
+  /** 예측 설정을 연다 (입력창 아래 "설정") */
+  onNextPromptSettings?: () => void;
 }
 
 /**
@@ -457,7 +459,7 @@ export function Composer(props: ComposerProps) {
         </div>
         {running && <span className="composer-hint">{runningHint()}</span>}
         {prediction && (
-          <NextPromptHint onAccept={acceptPrediction} onOff={props.onNextPromptOff} offTitle="다음 입력 예측을 끕니다 (명령 팔레트에서 다시 켭니다)" />
+          <NextPromptHint onAccept={acceptPrediction} onOff={props.onNextPromptOff} onSettings={props.onNextPromptSettings} offTitle="다음 입력 예측을 끕니다 (명령 팔레트에서 다시 켭니다)" />
         )}
         <div className="composer-send">
           {running && parsed.kind !== "bash" ? (

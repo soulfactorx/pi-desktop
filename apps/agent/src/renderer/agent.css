@@ -479,3 +479,22 @@
   color: var(--muted);
   line-height: 1.45;
 }
+
+/* 다음 입력 예측 모델 (Pi Desktop NextPromptModelSelect) */
+.next-prompt-model-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 6px 0;
+}
+.next-prompt-model {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.next-prompt-model .model-picker-name {
+  flex: 0 1 auto;
+}

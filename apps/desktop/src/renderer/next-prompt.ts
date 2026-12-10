@@ -40,6 +40,52 @@ export function writeNextPromptEnabled(enabled: boolean): void {
 
 const PREF_EVENT = "pi-desktop:next-prompt-pref";
 
+const MODEL_KEY = "pi-desktop.nextPromptModel";
+
+/** 예측에 따로 쓸 모델 ("provider/id"). 빈 글이면 자동 (지금 대화의 모델) */
+export function readNextPromptModel(): string {
+  try {
+    return localStorage.getItem(MODEL_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export function writeNextPromptModel(model: string): void {
+  try {
+    if (model) localStorage.setItem(MODEL_KEY, model);
+    else localStorage.removeItem(MODEL_KEY);
+  } catch {
+    // 저장하지 못해도 이번 화면에서는 바뀐다
+  }
+  window.dispatchEvent(new Event(PREF_EVENT));
+}
+
+/**
+ * 예측에 쓸 모델과, 그것으로 실패했을 때 다시 물을 모델.
+ * 따로 고른 모델이 있으면 그것을 먼저 쓰고, 실패하면(그 호스트에 없는 모델 등) 지금 대화의 모델로 한 번 더 묻는다.
+ * 고르지 않았으면("자동") 지금 대화의 모델만 쓴다 (없으면 Pi 기본 모델).
+ */
+export function predictionModels(chosen: string, current: string | undefined): [string | undefined, { model: string | undefined } | undefined] {
+  if (!chosen || chosen === current) return [chosen || current, undefined];
+  return [chosen, { model: current }];
+}
+
+/** 예측 모델 설정. 다른 탭에서 바꿔도 따라간다 */
+export function useNextPromptModel(): [string, (model: string) => void] {
+  const [model, setModel] = useState(readNextPromptModel);
+  useEffect(() => {
+    const sync = () => setModel(readNextPromptModel());
+    window.addEventListener(PREF_EVENT, sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener(PREF_EVENT, sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
+  return [model, writeNextPromptModel];
+}
+
 /** 켜기·끄기 설정. 다른 탭에서 바꿔도 따라간다 */
 export function useNextPromptEnabled(): [boolean, (enabled: boolean) => void] {
   const [enabled, setEnabled] = useState(readNextPromptEnabled);
@@ -162,7 +208,10 @@ export function usePrediction({ request, scope, running, build, model, active }:
     const transcript = make();
     if (!transcript) return;
     const id = ++counter.current;
-    void ask({ transcript, ...(currentModel ? { model: currentModel } : {}) })
+    const once = (model: string | undefined) => ask({ transcript, ...(model ? { model } : {}) });
+    const [first, fallback] = predictionModels(readNextPromptModel(), currentModel);
+    void once(first)
+      .then((result) => (result.error && fallback !== undefined ? once(fallback.model) : result))
       .then((result) => {
         if (id === counter.current) setText(result.text);
       })

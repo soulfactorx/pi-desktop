@@ -52,6 +52,7 @@ import { staleProviders } from "./session-refresh";
 import { disconnectedBadgeText } from "./connection-view";
 import { rnum } from "./app-tunables";
 import { useNextPrompt, useNextPromptEnabled } from "./next-prompt";
+import { NextPromptDialog } from "./NextPromptDialog";
 
 /** 탭 표시와 백그라운드 알림에 쓰는 워크스페이스 상태 */
 export interface WorkspaceStatus {
@@ -335,6 +336,7 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
   const readOnly = Boolean(session) && writer === "other" && !lost;
   // 다음 입력 예측: 답이 끝나면 입력창에 흐린 글로 (기본 켬, 입력창 아래 "끄기"나 명령 팔레트로 끈다)
   const [nextPromptOn, setNextPromptOn] = useNextPromptEnabled();
+  const [nextPromptDialog, setNextPromptDialog] = useState(false);
   const [nextPrompt, dismissNextPrompt] = useNextPrompt({
     request: (params) => window.piDesktop.nextPrompt(hostId, params),
     scope: `${hostId}:${session?.sessionId ?? ""}`,
@@ -691,6 +693,13 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
       title: nextPromptOn ? "다음 입력 예측 끄기" : "다음 입력 예측 켜기",
       keywords: "next prompt suggestion predict 예측 제안 자동완성 다음 입력",
       run: () => setNextPromptOn(!nextPromptOn),
+    });
+    list.push({
+      id: "next-prompt-settings",
+      group: "보기",
+      title: "다음 입력 예측 설정… (모델 고르기)",
+      keywords: "next prompt suggestion predict model 예측 제안 모델 설정",
+      run: () => setNextPromptDialog(true),
     });
     list.push({
       id: "pi-manager",
@@ -1503,6 +1512,7 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
         nextPrompt={nextPrompt}
         onNextPromptDismiss={dismissNextPrompt}
         onNextPromptOff={() => setNextPromptOn(false)}
+        onNextPromptSettings={() => setNextPromptDialog(true)}
       />
       <Widgets ui={ui} placement="belowEditor" />
       <StatusLine ui={ui} />
@@ -1830,6 +1840,14 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
             );
           }}
           onClose={() => setImportOpen(false)}
+        />
+      )}
+      {active && nextPromptDialog && (
+        <NextPromptDialog
+          hostId={hostId}
+          models={session ? sessionInfo.info.models : []}
+          currentModel={sessionInfo.info.model ? `${sessionInfo.info.model.provider}/${sessionInfo.info.model.id}` : undefined}
+          onClose={() => setNextPromptDialog(false)}
         />
       )}
       {active && newFolderOpen && (

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChatItem } from "../../src/renderer/chat-state";
-import { nextPromptTranscript, shouldPredict } from "../../src/renderer/next-prompt";
+import { nextPromptTranscript, predictionModels, shouldPredict } from "../../src/renderer/next-prompt";
 
 const user = (key: string, text: string): ChatItem => ({ kind: "user", key, text });
 const agent = (key: string, text: string, extra: Partial<Extract<ChatItem, { kind: "assistant" }>> = {}): ChatItem => ({
@@ -71,5 +71,21 @@ describe("다음 입력 예측: 언제 부르나", () => {
     expect(shouldPredict([user("u", "q")], now)).toBe(false);
     expect(shouldPredict([user("u", "q"), agent("a", "답", { done: false })], now)).toBe(false);
     expect(shouldPredict([], now)).toBe(false);
+  });
+});
+
+describe("다음 입력 예측: 쓸 모델", () => {
+  it("자동이면 지금 대화의 모델(없으면 Pi 기본)만 쓴다", () => {
+    expect(predictionModels("", "anthropic/claude-opus-5-5")).toEqual(["anthropic/claude-opus-5-5", undefined]);
+    expect(predictionModels("", undefined)).toEqual([undefined, undefined]);
+  });
+
+  it("고른 모델을 먼저 쓰고, 실패하면 지금 대화의 모델로 다시 묻는다", () => {
+    expect(predictionModels("anthropic/claude-haiku-5-5", "anthropic/claude-opus-5-5")).toEqual([
+      "anthropic/claude-haiku-5-5",
+      { model: "anthropic/claude-opus-5-5" },
+    ]);
+    expect(predictionModels("anthropic/claude-haiku-5-5", undefined)).toEqual(["anthropic/claude-haiku-5-5", { model: undefined }]);
+    expect(predictionModels("anthropic/claude-haiku-5-5", "anthropic/claude-haiku-5-5")).toEqual(["anthropic/claude-haiku-5-5", undefined]);
   });
 });

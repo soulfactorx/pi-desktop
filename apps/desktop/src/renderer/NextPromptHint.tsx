@@ -39,10 +39,13 @@ export function predictionKey(e: KeyboardEvent<HTMLTextAreaElement>, prediction:
 export function NextPromptHint({
   onAccept,
   onOff,
+  onSettings,
   offTitle = "다음 입력 예측을 끕니다",
 }: {
   onAccept: () => void;
   onOff?: (() => void) | undefined;
+  /** 예측 설정(켜고 끄기·모델)을 연다. 없으면 단추를 보이지 않는다 */
+  onSettings?: (() => void) | undefined;
   /** 끈 뒤 어디서 다시 켜는지 */
   offTitle?: string;
 }) {
@@ -51,6 +54,11 @@ export function NextPromptHint({
       <button type="button" onClick={onAccept} title="예측한 다음 입력을 입력창에 채웁니다">
         {touchTyping() ? "예측 채우기" : "Tab 예측 채우기"}
       </button>
+      {onSettings && (
+        <button type="button" className="muted" onClick={onSettings} title="예측을 켜고 끄거나 예측에 쓸 모델을 고릅니다">
+          설정
+        </button>
+      )}
       {onOff && (
         <button type="button" className="muted" onClick={onOff} title={offTitle}>
           끄기
