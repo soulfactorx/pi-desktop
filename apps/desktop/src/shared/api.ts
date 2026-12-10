@@ -44,6 +44,8 @@ import type {
   ProviderInfo,
   PiLatest,
   PiModelsResult,
+  NextPromptParams,
+  NextPromptResult,
   PiStatus,
   PiVersions,
   PiUpdateOutputNotification,
@@ -444,6 +446,8 @@ export interface PiDesktopApi {
   piLatest(hostId: string, force?: boolean): Promise<PiLatest>;
   /** 이 호스트의 Pi가 쓸 수 있는 모델 (pi --list-models). 설정 폼의 프로바이더·모델 선택지 */
   piModels(hostId: string): Promise<PiModelsResult>;
+  /** 다음 입력 예측: 최근 대화 요약으로 사용자가 다음에 칠 말을 한 줄로 (Pi를 도구 없이 한 번 돌린다) */
+  nextPrompt(hostId: string, params: NextPromptParams): Promise<NextPromptResult>;
   /** 이 앱(이 PC의 메인, 웹이면 웹 서버)의 수치 (DESIGN-APPS.md §7) */
   appTunablesList(): Promise<TunableItem[]>;
   /** 앱 수치 하나를 바꾼다. null이면 기본값으로 */
@@ -753,6 +757,7 @@ export const IpcChannels = {
   piStatus: "pi:pi-status",
   piLatest: "pi:pi-latest",
   piModels: "pi:pi-models",
+  nextPrompt: "pi:next-prompt",
   appTunablesList: "pi:app-tunables-list",
   appTunableSet: "pi:app-tunable-set",
   daemonTunablesList: "pi:daemon-tunables-list",

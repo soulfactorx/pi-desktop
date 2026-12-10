@@ -30,6 +30,8 @@ import { formatCost, formatPercent, formatTokens } from "../../../desktop/src/re
 import { QueuePanel } from "../../../desktop/src/renderer/RunStatus";
 import { restoreQueueToDraft } from "../../../desktop/src/renderer/run-status";
 import { ModelPicker } from "../../../desktop/src/renderer/ModelPicker";
+import { useNextPrompt, useNextPromptEnabled } from "../../../desktop/src/renderer/next-prompt";
+import { fillPrediction, NextPromptHint, predictionKey } from "../../../desktop/src/renderer/NextPromptHint";
 
 /** Pi의 steer: 지금 하던 도구 호출이 끝나는 대로 바로 전달한다 */
 const STEER_TITLE = "끼어들기 (Alt+Enter): 지금 하던 도구 호출이 끝나는 대로 바로 전달합니다";
@@ -134,6 +136,7 @@ export function ChatPage({
     if (!message || !session) return;
     const sending = images;
     setDraft("");
+    dismissNextPrompt();
     setImages([]);
     setAttachNote(undefined);
     guard(() => agent.send(message, sending, behavior));
@@ -245,7 +248,21 @@ export function ChatPage({
     addImageFiles(files);
   };
 
+  // 다음 입력 예측: 답이 끝나면 비어 있는 입력창에 흐린 글로 (기본 켬, 입력창 아래 "끄기"나 설정에서 바꾼다)
+  const [nextPromptOn, setNextPromptOn] = useNextPromptEnabled();
+  const [nextPrompt, dismissNextPrompt] = useNextPrompt({
+    request: (params) => window.piAgent.nextPrompt(params),
+    scope: session?.sessionId ?? "",
+    items: chat.items,
+    running: chat.running,
+    model: model ? `${model.provider}/${model.id}` : undefined,
+    active: nextPromptOn && Boolean(live) && connected,
+  });
+  const prediction = live && connected && !chat.running && draft === "" && images.length === 0 && nextPrompt ? nextPrompt : undefined;
+  const acceptPrediction = () => prediction && fillPrediction(prediction, setDraft, input, dismissNextPrompt);
+
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (predictionKey(e, prediction, acceptPrediction, dismissNextPrompt)) return;
     // PC는 Enter로 보내고, 휴대폰은 Enter가 줄바꿈이다 (보내기 버튼·Ctrl+Enter로 보낸다)
     // 실행 중 Enter는 끝나면 보내기, Alt+Enter는 끼어들기
     if (isSendKey(e.nativeEvent)) {
@@ -411,7 +428,8 @@ export function ChatPage({
             onKeyDown={onKeyDown}
             onPaste={onPaste}
             disabled={!live || !connected}
-            placeholder={session ? enterHint("메시지 입력 (Enter 전송, Shift+Enter 줄바꿈, 이미지는 붙여 넣기도 됩니다)") : "먼저 새 대화를 여세요"}
+            placeholder={prediction ?? (session ? enterHint("메시지 입력 (Enter 전송, Shift+Enter 줄바꿈, 이미지는 붙여 넣기도 됩니다)") : "먼저 새 대화를 여세요")}
+            className={prediction ? "has-prediction" : undefined}
           />
           {/* 아래 한 줄: 왼쪽은 첨부, 오른쪽은 보내기 (실행 중이면 끼어들기·끝나면 보내기·중단) */}
           <div className="composer-bar">
@@ -452,6 +470,9 @@ export function ChatPage({
               <span className="composer-hint">
                 {touchTyping() ? "처리 중 · 보낼 말을 쓰면 끼어들기·끝나면 보내기 중 고를 수 있습니다" : "처리 중 · Enter 끝나면 보내기 · Alt+Enter 끼어들기"}
               </span>
+            )}
+            {prediction && (
+              <NextPromptHint onAccept={acceptPrediction} onOff={() => setNextPromptOn(false)} offTitle="다음 입력 예측을 끕니다 (설정에서 다시 켭니다)" />
             )}
             <div className="composer-send">
               {chat.running ? (

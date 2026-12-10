@@ -12,6 +12,7 @@ import {
   useSharedImages,
 } from "./clipboard-images";
 import { ImagePasteBox } from "./ImagePasteBox";
+import { fillPrediction, NextPromptHint, predictionKey } from "./NextPromptHint";
 import { rnum } from "./app-tunables";
 import { useLightbox } from "./ImageLightbox";
 import { isVideoFile, VIDEO_FRAMES, videoFrames, videoNote, withVideoNote } from "./video-frames";
@@ -68,6 +69,14 @@ interface ComposerProps {
   onAbort: () => void;
   /** 붙여 둔 이미지를 보관할 이름 (탭·세션). 없으면 보관하지 않는다 */
   draftKey?: string;
+  /** 다음 입력 예측 (next-prompt.ts). 입력창이 비어 있으면 흐린 글로 보이고 Tab으로 채운다 */
+  nextPrompt?: string;
+  /** 예측을 치운다 (Esc, 채운 뒤) */
+  onNextPromptDismiss?: () => void;
+  /** 예측을 끈다 (입력창 아래 "끄기") */
+  onNextPromptOff?: () => void;
+  /** 예측 설정을 연다 (입력창 아래 "설정") */
+  onNextPromptSettings?: () => void;
 }
 
 /**
@@ -195,6 +204,8 @@ export function Composer(props: ComposerProps) {
 
   function submit(behavior?: "steer" | "followUp") {
     if (parsed.kind === "empty") return;
+    // 보내면 지난 예측은 버린다 (답이 시작되기 전 잠깐 다시 보이지 않게)
+    props.onNextPromptDismiss?.();
     writeHistory(pushHistory(readHistory(), value));
     browsing.current = undefined;
     if (parsed.kind === "prompt") {
@@ -287,8 +298,15 @@ export function Composer(props: ComposerProps) {
     void attach(files);
   }
 
+  // 입력창이 비어 있고 쉬는 중일 때만 예측을 보인다
+  const prediction = !disabled && !running && value === "" && props.nextPrompt ? props.nextPrompt : undefined;
+
+  const dismissPrediction = () => props.onNextPromptDismiss?.();
+  const acceptPrediction = () => prediction && fillPrediction(prediction, onChange, textarea, dismissPrediction);
+
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.nativeEvent.isComposing) return;
+    if (predictionKey(e, prediction, acceptPrediction, dismissPrediction)) return;
     if (showSuggestions) {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
@@ -402,7 +420,8 @@ export function Composer(props: ComposerProps) {
       )}
       <textarea
         ref={textarea}
-        placeholder={enterHint(placeholder)}
+        placeholder={prediction ?? enterHint(placeholder)}
+        className={prediction ? "has-prediction" : undefined}
         value={value}
         onChange={(e) => {
           browsing.current = undefined;
@@ -439,6 +458,9 @@ export function Composer(props: ComposerProps) {
           />
         </div>
         {running && <span className="composer-hint">{runningHint()}</span>}
+        {prediction && (
+          <NextPromptHint onAccept={acceptPrediction} onOff={props.onNextPromptOff} onSettings={props.onNextPromptSettings} offTitle="다음 입력 예측을 끕니다 (명령 팔레트에서 다시 켭니다)" />
+        )}
         <div className="composer-send">
           {running && parsed.kind !== "bash" ? (
             parsed.kind !== "empty" && (

@@ -5875,3 +5875,61 @@ button.session-meta:focus-visible {
 .banner.info .model-picker span {
   flex: 0 1 auto;
 }
+
+/* 다음 입력 예측: 비어 있는 입력창의 흐린 글과 그 아래 "Tab 예측 채우기 · 끄기" */
+.composer textarea.has-prediction::placeholder {
+  font-style: italic;
+  opacity: 0.75;
+}
+.next-prompt-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.next-prompt-hint button {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: var(--accent);
+  cursor: pointer;
+}
+.next-prompt-hint button.muted {
+  color: var(--muted);
+}
+.next-prompt-hint button:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+/* 다음 입력 예측 설정 창과 모델 고르기 */
+.next-prompt-dialog {
+  width: min(560px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.next-prompt-dialog-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.next-prompt-dialog-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.next-prompt-dialog-note {
+  margin: 0;
+  font-size: 12px;
+}
+.next-prompt-model {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.next-prompt-model .model-picker-name {
+  flex: 0 1 auto;
+}

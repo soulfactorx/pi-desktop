@@ -20,6 +20,8 @@ import {
   type ResourcesListParams,
   type FolderEnv,
   type FolderEnvParams,
+  type NextPromptParams,
+  type NextPromptResult,
   type FolderInheritSetParams,
   type ProjectTrustInfo,
   type TrustSetParams,
@@ -146,6 +148,7 @@ import { watchTree } from "./tree-watcher";
 import { Playground } from "./playground";
 import { listStoredSessions, listStoredSessionsFromFiles, loadPiSdk, readStoredSession } from "./pi-sdk";
 import { listPiModels } from "./pi-models";
+import { predictNextPrompt } from "./next-prompt";
 import { EXTENSION_TEMPLATES } from "./extension-templates";
 import { createPackage, deleteMyPackage, listMyPackages } from "./package-scaffold";
 import { createToken, serverHandshake, writeToken } from "./handshake";
@@ -363,6 +366,15 @@ export class AgentDaemon {
       const pi = await locatePi({ env: this.env }).catch(() => undefined);
       if (!pi) return { models: [], error: "설치된 Pi를 찾지 못했습니다" };
       return listPiModels(pi, this.env);
+    });
+
+    peer.handle(Methods.nextPrompt, async (params): Promise<NextPromptResult> => {
+      const p = params as Partial<NextPromptParams> | undefined;
+      if (typeof p?.transcript !== "string" || !p.transcript.trim()) throw new JsonRpcError(ErrorCodes.InvalidParams, "transcript가 필요합니다");
+      if (p.model !== undefined && typeof p.model !== "string") throw new JsonRpcError(ErrorCodes.InvalidParams, "model은 글이어야 합니다");
+      const pi = await locatePi({ env: this.env }).catch(() => undefined);
+      if (!pi) return { text: "", error: "설치된 Pi를 찾지 못했습니다" };
+      return predictNextPrompt(pi, { transcript: p.transcript, ...(p.model ? { model: p.model } : {}) }, this.env);
     });
 
     peer.handle(Methods.dataBackup, (): Promise<DataBackupResult> =>

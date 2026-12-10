@@ -8,6 +8,8 @@ import type {
   StoredSession,
   TrashItem,
   FsListDirResult,
+  NextPromptParams,
+  NextPromptResult,
 } from "@pi-desktop/host-protocol/messages";
 import type { SshHostConfig } from "@pi-desktop/host-deploy/types";
 
@@ -49,6 +51,7 @@ export const IpcChannels = {
   setScheduleEnabled: "agent:set-schedule-enabled",
   removeSchedule: "agent:remove-schedule",
   piSetup: "agent:pi-setup",
+  nextPrompt: "agent:next-prompt",
   openPiManager: "agent:open-pi-manager",
   listSessions: "agent:list-sessions",
   closeSession: "agent:close-session",
@@ -215,6 +218,8 @@ export interface AgentApi {
   removeSchedule(id: string): Promise<void>;
   /** Pi 준비 상태 (Pi·Node·모델·Git Bash) */
   piSetup(): Promise<PiSetupView>;
+  /** 다음 입력 예측: 최근 대화 요약으로 사용자가 다음에 칠 말을 한 줄로 (지금 호스트의 데몬이 Pi를 도구 없이 한 번 돌린다) */
+  nextPrompt(params: NextPromptParams): Promise<NextPromptResult>;
   /** Pi 관리(설치·로그인·모델)를 연다. Pi 관리는 Pi 작업 공간에만 있다 */
   openPiManager(): Promise<void>;
   /** 데몬에서 돌고 있는 대화 세션과 그 이름 (스케줄러 세션은 뺀다) */

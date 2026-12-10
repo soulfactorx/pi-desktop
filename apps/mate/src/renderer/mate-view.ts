@@ -1,4 +1,4 @@
-import type { DutyDraft, DutyView, InboxView, PiSetupView, RunRecord, RunStatus } from "../shared/api";
+import type { ChatLine, DutyDraft, DutyView, InboxView, PiSetupView, RunRecord, RunStatus } from "../shared/api";
 
 type Trigger = DutyDraft["trigger"];
 
@@ -296,4 +296,26 @@ export function askAboutText(item: InboxView): string {
     ...(item.detail ? ["", "자세한 내용:", cut(item.detail, 2000)] : []),
     ...(item.followUp ? ["", `맡길 일: ${cut(item.followUp.prompt, 600)}`] : []),
   ].join("\n");
+}
+
+/** 다음 입력 예측에 넣을 최근 말 수 (새 대화 구분선 뒤에서) */
+const NEXT_PROMPT_LINES = 8;
+/** 끝난 지 이보다 오래된 답에는 예측하지 않는다 (화면을 다시 열 때) */
+const NEXT_PROMPT_FRESH_MS = 60_000;
+
+/**
+ * 다음 입력 예측(Pi Desktop next-prompt.ts)에 보낼 Mate 대화 요약.
+ * 마지막 말이 방금 온 Mate의 답(reply)일 때만 만든다. 알림·실행 결과·질문(선택지로 답한다) 뒤에는 예측하지 않는다.
+ */
+export function mateNextPromptTranscript(lines: readonly ChatLine[], now: number): string | undefined {
+  const start = lines.findLastIndex((l) => l.kind === "divider") + 1;
+  const talk = lines.slice(start).filter((l) => l.kind !== "expire" && l.kind !== "notice" && l.text.trim());
+  const last = talk.at(-1);
+  if (!last || last.role !== "mate" || (last.kind !== undefined && last.kind !== "reply") || now - last.at > NEXT_PROMPT_FRESH_MS) return undefined;
+  if (!talk.some((l) => l.role === "user")) return undefined;
+  const clip = (text: string) => (text.length > 800 ? `${text.slice(0, 397)} […] ${text.slice(-397)}` : text);
+  return talk
+    .slice(-NEXT_PROMPT_LINES)
+    .map((l) => `${l.role === "user" ? "User" : l.kind === "result" ? "Agent (task result)" : "Agent"}: ${clip(l.text.trim())}`)
+    .join("\n\n");
 }

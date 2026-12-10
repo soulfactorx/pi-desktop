@@ -518,6 +518,10 @@ export function createMateMain(ctx: MateMainContext): MateMain {
       return telegramView(runnerStore);
     });
     ipcMain.handle(IpcChannels.telegramTest, () => sendTelegramTest(runnerStore));
+    // 다음 입력 예측: 실행기가 Pi를 한 번 돌린다 (실행기 쪽 제한 daemon.nextPromptTimeoutSec보다 넉넉히 2분)
+    ipcMain.handle(IpcChannels.nextPrompt, (_e, params: unknown) =>
+      connection ? connection.callLong(120_000, "nextPrompt", params) : Promise.reject(new Error("실행기에 아직 연결하지 않았습니다")),
+    );
     ipcMain.handle(IpcChannels.chatSend, (_e, text: string, answerTo?: string, images?: unknown) =>
       call("chatSend", String(text ?? ""), typeof answerTo === "string" ? answerTo : null, Array.isArray(images) && images.length > 0 ? images : null),
     );

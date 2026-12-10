@@ -6,6 +6,8 @@ import { relativeTime } from "./mate-view";
 import { GrantChips } from "./GrantChips";
 import { TunablesPanel } from "@pi-desktop/tunables-ui";
 import { isWebClient } from "./clipboard-images";
+import { useNextPromptEnabled } from "../../../desktop/src/renderer/next-prompt";
+import { NextPromptModelSelect } from "../../../desktop/src/renderer/NextPromptModel";
 import { setStopPreviousRunner, stopPreviousRunner } from "./HostPicker";
 
 /**
@@ -16,6 +18,7 @@ import { setStopPreviousRunner, stopPreviousRunner } from "./HostPicker";
  */
 export function SettingsView({ overview, act, setup }: { overview: Overview; act: Act; setup: PiSetupView | undefined }) {
   const web = isWebClient();
+  const [nextPromptOn, setNextPromptOn] = useNextPromptEnabled();
   const [stopPrevious, setStopPrevious] = useState(stopPreviousRunner);
   const { config, runner } = overview;
   const [model, setModel] = useState(config.model);
@@ -65,6 +68,18 @@ export function SettingsView({ overview, act, setup }: { overview: Overview; act
         <input type="checkbox" checked={config.desktopNotify} onChange={() => void act(() => window.mate.saveConfig({ desktopNotify: !config.desktopNotify }))} />
         <strong>PC 알림</strong> <span className="muted">창을 보고 있지 않을 때 대화 답·질문(승인 요청)·임무 결과·새 제안을 OS 알림으로 띄웁니다.</span>
       </label>
+      <label className="radio">
+        <input type="checkbox" checked={nextPromptOn} onChange={(e) => setNextPromptOn(e.target.checked)} />
+        <strong>다음 입력 예측</strong>{" "}
+        <span className="muted">
+          Mate가 답하면 다음에 칠 말을 예측해 비어 있는 입력창에 흐린 글로 보입니다. Tab(휴대폰은 "예측 채우기")으로 채웁니다. 답마다 모델을 한 번 더 짧게
+          부릅니다. 모델이 "자동"이면 Mate가 답할 때 쓰는 모델을 씁니다. 이 기기에만 적용됩니다.
+        </span>
+      </label>
+      <div className="next-prompt-model-row">
+        <span>예측에 쓸 모델</span>
+        <NextPromptModelSelect models={setup?.models ?? []} disabled={!nextPromptOn} />
+      </div>
       <label>
         기본 모델
         <ModelSelect

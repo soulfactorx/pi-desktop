@@ -6,6 +6,8 @@ import { basename, dirname, join, resolve } from "node:path";
 import {
   Methods,
   type PiModelsResult,
+  type NextPromptParams,
+  type NextPromptResult,
   type PiResponse,
   type PiStatus,
   type SessionAttachResult,
@@ -392,6 +394,9 @@ export function createAgentMain(ctx: AgentMainContext): AgentMain {
 
   function registerIpc(conn: () => HostConnection): void {
     ipcMain.handle(IpcChannels.connectionState, () => conn().current);
+    ipcMain.handle(IpcChannels.nextPrompt, (_event, params: NextPromptParams) =>
+      conn().request<NextPromptResult>(Methods.nextPrompt, params, 120_000),
+    );
     ipcMain.handle(IpcChannels.piSetup, async (): Promise<PiSetupView> => {
       // Pi 관리는 Pi 작업 공간이 맡는다. 여기서는 데몬이 아는 상태를 모아 안내만 한다 (설계 DESIGN-ONE-APP.md §7)
       const status = await conn().request<PiStatus>(Methods.piStatus);

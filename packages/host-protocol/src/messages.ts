@@ -20,6 +20,8 @@ export const Methods = {
   piVersions: "pi.versions",
   /** 이 호스트의 Pi가 쓸 수 있는 모델 (`pi --list-models`, 설정 폼의 선택지) */
   piModels: "pi.models",
+  /** 다음 입력 예측: 최근 대화 요약을 받아 Pi를 한 번 돌려 사용자가 다음에 칠 말을 한 줄로 (도구 없이) */
+  nextPrompt: "pi.nextPrompt",
   /** Pi 데이터 폴더(~/.pi/agent)를 tar.gz로 백업 */
   dataBackup: "data.backup",
   /** Pi 데이터 폴더 삭제 (Pi를 제거한 뒤에만, 되돌릴 수 없음) */
@@ -283,6 +285,19 @@ export interface PiModelRef {
 /** `pi --list-models` 결과. 인증이 있는 프로바이더의 모델만 들어 있다. 읽지 못했으면 error */
 export interface PiModelsResult {
   models: PiModelRef[];
+  error?: string;
+}
+
+export interface NextPromptParams {
+  /** 최근 대화 요약 (화면이 만든다: 사용자 말·답의 요지·한 일) */
+  transcript: string;
+  /** 쓸 모델 ("provider/id"). 없으면 Pi 기본 모델 */
+  model?: string;
+}
+
+/** 예측 결과. 확신이 없거나 실패하면 text가 비고, 실패면 error */
+export interface NextPromptResult {
+  text: string;
   error?: string;
 }
 

@@ -1,4 +1,5 @@
 import type { ChatLine, InboxItem } from "@pi-desktop/mate-kit/shared";
+import type { NextPromptParams, NextPromptResult } from "@pi-desktop/host-protocol/messages";
 import type {
   ActivityRecord,
   Duty,
@@ -94,6 +95,7 @@ export const IpcChannels = {
   telegramUnpair: "mate:telegram-unpair",
   telegramTest: "mate:telegram-test",
   chatSend: "mate:chat-send",
+  nextPrompt: "mate:next-prompt",
   listHosts: "mate:list-hosts",
   currentHost: "mate:current-host",
   setHost: "mate:set-host",
@@ -283,6 +285,8 @@ export interface MateApi {
    * images는 붙여넣거나 고른 이미지 (4장, 한 장 5MB까지)
    */
   chatSend(text: string, answerTo?: string, images?: ChatImage[]): Promise<void>;
+  /** 다음 입력 예측: 대화 요약으로 사용자가 다음에 칠 말을 한 줄로 (실행기가 Pi를 도구 없이 한 번 돌린다) */
+  nextPrompt(params: NextPromptParams): Promise<NextPromptResult>;
   /** Mate 홈의 파일이 바뀌면 불린다. 해제 함수를 돌려준다 */
   onChanged(listener: () => void): () => void;
   /** 알림을 눌러 열 탭 ("chat" | "runs" | "inbox") */

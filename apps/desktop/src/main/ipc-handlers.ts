@@ -34,6 +34,8 @@ import {
   type ProviderInfo,
   type PiLatest,
   type PiModelsResult,
+  type NextPromptParams,
+  type NextPromptResult,
   type PiStatus,
   type PiVersions,
   type PiUpdateResult,
@@ -340,6 +342,9 @@ export function registerHandlers(router: Router, deps: HandlerDeps): void {
     conn(hostId).request<PiLatest>(Methods.piLatest, { force }),
   );
   handle(IpcChannels.piModels, (_event, hostId: string) => conn(hostId).request<PiModelsResult>(Methods.piModels));
+  handle(IpcChannels.nextPrompt, (_event, hostId: string, params: NextPromptParams) =>
+    conn(hostId).request<NextPromptResult>(Methods.nextPrompt, params, 120_000),
+  );
   // 설정으로 꺼낸 수치 (DESIGN-APPS.md §7): 앱 것은 이 프로세스가, 데몬 것은 그 호스트의 데몬이 저장한다
   handle(IpcChannels.appTunablesList, () => deps.appTunables.items());
   handle(IpcChannels.appTunableSet, (_event, id: string, value: number | string | null) => deps.appTunables.set(String(id), value));

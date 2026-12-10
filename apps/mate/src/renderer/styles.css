@@ -757,6 +757,32 @@ code.copy {
 .composer-send {
   margin-left: auto;
 }
+/* 다음 입력 예측 (Pi Desktop NextPromptHint를 같이 쓴다. 스타일은 Pi Desktop styles.css에서 옮김) */
+.composer-box textarea.has-prediction::placeholder {
+  font-style: italic;
+  opacity: 0.75;
+}
+.next-prompt-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12px;
+}
+.next-prompt-hint button {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: var(--accent);
+  cursor: pointer;
+}
+.next-prompt-hint button.muted {
+  color: var(--muted);
+}
+.next-prompt-hint button:hover:not(:disabled) {
+  text-decoration: underline;
+}
 /* 첨부 같은 보조 버튼은 테두리 없이 */
 .tool-button {
   border-color: transparent;
@@ -1956,4 +1982,23 @@ img.zoomable {
 }
 .model-select .model-picker-button {
   max-width: 100%;
+}
+
+/* 다음 입력 예측 모델 (Pi Desktop NextPromptModelSelect) */
+.next-prompt-model-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 6px 0;
+}
+.next-prompt-model {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.next-prompt-model .model-picker-name {
+  flex: 0 1 auto;
 }

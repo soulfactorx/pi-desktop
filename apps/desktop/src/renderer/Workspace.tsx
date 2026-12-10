@@ -51,6 +51,8 @@ import { useSessionInfo } from "./use-session-info";
 import { staleProviders } from "./session-refresh";
 import { disconnectedBadgeText } from "./connection-view";
 import { rnum } from "./app-tunables";
+import { useNextPrompt, useNextPromptEnabled } from "./next-prompt";
+import { NextPromptDialog } from "./NextPromptDialog";
 
 /** 탭 표시와 백그라운드 알림에 쓰는 워크스페이스 상태 */
 export interface WorkspaceStatus {
@@ -332,6 +334,17 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
   const externalWrite = session?.externalWriteAt !== undefined && !lost;
   // 다른 앱(다른 PC 등)이 이 세션의 입력 권한을 가지고 있다. 실시간으로 보기만 한다 (설계 §3.4).
   const readOnly = Boolean(session) && writer === "other" && !lost;
+  // 다음 입력 예측: 답이 끝나면 입력창에 흐린 글로 (기본 켬, 입력창 아래 "끄기"나 명령 팔레트로 끈다)
+  const [nextPromptOn, setNextPromptOn] = useNextPromptEnabled();
+  const [nextPromptDialog, setNextPromptDialog] = useState(false);
+  const [nextPrompt, dismissNextPrompt] = useNextPrompt({
+    request: (params) => window.piDesktop.nextPrompt(hostId, params),
+    scope: `${hostId}:${session?.sessionId ?? ""}`,
+    items: chat.items,
+    running: chat.running,
+    model: sessionInfo.info.model ? `${sessionInfo.info.model.provider}/${sessionInfo.info.model.id}` : undefined,
+    active: nextPromptOn && Boolean(session) && connected && !lost && !follow && !externalWrite && !readOnly,
+  });
   // 리소스 창은 보고 있는 세션의 폴더, 없으면 입력창의 폴더 기준으로 연다.
   const resourcesCwd = session?.cwd ?? cwd.trim();
 
@@ -673,6 +686,20 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
       keywords: "resources agents prompts skills extensions packages 리소스 프롬프트 스킬 확장 패키지",
       disabled: !connected || !resourcesCwd,
       run: () => setResourcesOpen(true),
+    });
+    list.push({
+      id: "next-prompt",
+      group: "보기",
+      title: nextPromptOn ? "다음 입력 예측 끄기" : "다음 입력 예측 켜기",
+      keywords: "next prompt suggestion predict 예측 제안 자동완성 다음 입력",
+      run: () => setNextPromptOn(!nextPromptOn),
+    });
+    list.push({
+      id: "next-prompt-settings",
+      group: "보기",
+      title: "다음 입력 예측 설정… (모델 고르기)",
+      keywords: "next prompt suggestion predict model 예측 제안 모델 설정",
+      run: () => setNextPromptDialog(true),
     });
     list.push({
       id: "pi-manager",
@@ -1482,6 +1509,10 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
         acceptsImages={modelAcceptsImages(sessionInfo.info.model)}
         onSubmit={submit}
         onAbort={() => void guard(abortRun)}
+        nextPrompt={nextPrompt}
+        onNextPromptDismiss={dismissNextPrompt}
+        onNextPromptOff={() => setNextPromptOn(false)}
+        onNextPromptSettings={() => setNextPromptDialog(true)}
       />
       <Widgets ui={ui} placement="belowEditor" />
       <StatusLine ui={ui} />
@@ -1809,6 +1840,14 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
             );
           }}
           onClose={() => setImportOpen(false)}
+        />
+      )}
+      {active && nextPromptDialog && (
+        <NextPromptDialog
+          hostId={hostId}
+          models={session ? sessionInfo.info.models : []}
+          currentModel={sessionInfo.info.model ? `${sessionInfo.info.model.provider}/${sessionInfo.info.model.id}` : undefined}
+          onClose={() => setNextPromptDialog(false)}
         />
       )}
       {active && newFolderOpen && (
