@@ -68,6 +68,12 @@ interface ComposerProps {
   onAbort: () => void;
   /** 붙여 둔 이미지를 보관할 이름 (탭·세션). 없으면 보관하지 않는다 */
   draftKey?: string;
+  /** 다음 입력 예측 (next-prompt.ts). 입력창이 비어 있으면 흐린 글로 보이고 Tab으로 채운다 */
+  nextPrompt?: string;
+  /** 예측을 치운다 (Esc, 채운 뒤) */
+  onNextPromptDismiss?: () => void;
+  /** 예측을 끈다 (입력창 아래 "끄기") */
+  onNextPromptOff?: () => void;
 }
 
 /**
@@ -287,8 +293,36 @@ export function Composer(props: ComposerProps) {
     void attach(files);
   }
 
+  // 입력창이 비어 있고 쉬는 중일 때만 예측을 보인다
+  const prediction = !disabled && !running && value === "" && props.nextPrompt ? props.nextPrompt : undefined;
+
+  function acceptPrediction() {
+    if (!prediction) return;
+    onChange(prediction);
+    props.onNextPromptDismiss?.();
+    // 채운 글 끝에 커서를 두어 이어 쓰거나 바로 Enter로 보낸다
+    requestAnimationFrame(() => {
+      const el = textarea.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(prediction.length, prediction.length);
+    });
+  }
+
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.nativeEvent.isComposing) return;
+    if (prediction && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      if (e.key === "Tab" || (e.key === "ArrowRight" && e.currentTarget.selectionStart === 0)) {
+        e.preventDefault();
+        acceptPrediction();
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        props.onNextPromptDismiss?.();
+        return;
+      }
+    }
     if (showSuggestions) {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
@@ -402,7 +436,8 @@ export function Composer(props: ComposerProps) {
       )}
       <textarea
         ref={textarea}
-        placeholder={enterHint(placeholder)}
+        placeholder={prediction ?? enterHint(placeholder)}
+        className={prediction ? "has-prediction" : undefined}
         value={value}
         onChange={(e) => {
           browsing.current = undefined;
@@ -439,6 +474,18 @@ export function Composer(props: ComposerProps) {
           />
         </div>
         {running && <span className="composer-hint">{runningHint()}</span>}
+        {prediction && (
+          <span className="composer-hint next-prompt-hint">
+            <button type="button" className="link" onClick={acceptPrediction} title="예측한 다음 입력을 입력창에 채웁니다">
+              {touchTyping() ? "예측 채우기" : "Tab 예측 채우기"}
+            </button>
+            {props.onNextPromptOff && (
+              <button type="button" className="link muted" onClick={props.onNextPromptOff} title="다음 입력 예측을 끕니다 (명령 팔레트에서 다시 켭니다)">
+                끄기
+              </button>
+            )}
+          </span>
+        )}
         <div className="composer-send">
           {running && parsed.kind !== "bash" ? (
             parsed.kind !== "empty" && (

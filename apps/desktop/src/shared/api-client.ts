@@ -88,6 +88,7 @@ export function createPiDesktopApi(t: ApiTransport, shell: PiDesktopApi["shell"]
     piVersions: (hostId) => t.invoke(IpcChannels.piVersions, hostId),
     piLatest: (hostId, force) => t.invoke(IpcChannels.piLatest, hostId, force === true),
     piModels: (hostId) => t.invoke(IpcChannels.piModels, hostId),
+    nextPrompt: (hostId, params) => t.invoke(IpcChannels.nextPrompt, hostId, params),
     appTunablesList: () => t.invoke(IpcChannels.appTunablesList),
     appTunableSet: (id, value) => t.invoke(IpcChannels.appTunableSet, id, value),
     daemonTunablesList: (hostId) => t.invoke(IpcChannels.daemonTunablesList, hostId),

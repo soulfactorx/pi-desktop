@@ -5875,3 +5875,28 @@ button.session-meta:focus-visible {
 .banner.info .model-picker span {
   flex: 0 1 auto;
 }
+
+/* 다음 입력 예측: 비어 있는 입력창의 흐린 글과 그 아래 "Tab 예측 채우기 · 끄기" */
+.composer textarea.has-prediction::placeholder {
+  font-style: italic;
+  opacity: 0.75;
+}
+.next-prompt-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.next-prompt-hint button {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: var(--accent);
+  cursor: pointer;
+}
+.next-prompt-hint button.muted {
+  color: var(--muted);
+}
+.next-prompt-hint button:hover {
+  text-decoration: underline;
+}
