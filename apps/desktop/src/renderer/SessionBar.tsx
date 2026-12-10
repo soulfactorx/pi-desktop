@@ -31,6 +31,8 @@ interface Props {
   onOpenSettings: () => void;
   treeOpen: boolean;
   onToggleTree: () => void;
+  /** /model·메뉴에서 모델 선택기를 연다 */
+  modelPickerRequest?: { seq: number; query?: string };
 }
 
 /** 이 세션의 압축 설정 (사용자·프로젝트 settings.json, 모델별 덮어쓰기). 못 읽으면 Pi 기본값 */
@@ -64,7 +66,13 @@ export function SessionBar(props: Props) {
     <section className="session-bar">
       <div className="field">
         <span>모델</span>
-        <ModelPicker models={info.models} current={info.model} disabled={disabled || running} onPick={(model) => onModel(model.provider, model.id)} />
+        <ModelPicker
+          models={info.models}
+          current={info.model}
+          disabled={disabled || running}
+          onPick={(model) => onModel(model.provider, model.id)}
+          openRequest={props.modelPickerRequest}
+        />
       </div>
 
       <label className="field">
