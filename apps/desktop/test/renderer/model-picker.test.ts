@@ -60,3 +60,21 @@ describe("pushRecent", () => {
     expect(pushRecent(many, "new")).toHaveLength(RECENT_LIMIT);
   });
 });
+
+describe("Pi 1.9.0 모델 label·rank", () => {
+  const llama = [
+    { provider: "llama-cpp", id: "qwen3.8-draft", label: "draft for qwen3.8", rank: 20 },
+    { provider: "llama-cpp", id: "qwen3.8-cache", label: "hf cache", rank: 10 },
+    { provider: "llama-cpp", id: "qwen3.8", label: "preset" },
+    { provider: "llama-cpp", id: "gemma" },
+  ];
+  const ids = (rows: PickerRow[]) => rows.flatMap((r) => (r.type === "model" ? [r.model.id] : []));
+
+  it("프로바이더 안에서 rank 순으로, 같으면 받은 순서대로 둔다", () => {
+    expect(ids(pickerRows(llama, undefined, "", []))).toEqual(["qwen3.8", "gemma", "qwen3.8-cache", "qwen3.8-draft"]);
+  });
+
+  it("label로도 찾는다", () => {
+    expect(ids(pickerRows(llama, undefined, "hf cache", []))).toEqual(["qwen3.8-cache"]);
+  });
+});

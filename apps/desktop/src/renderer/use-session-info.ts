@@ -11,6 +11,10 @@ export interface ModelInfo {
   contextWindow?: number;
   /** 받는 입력 종류 (예: ["text", "image"]) */
   input?: string[];
+  /** Pi 1.9.0+: 목록에 이름 옆에 보이고 찾기에도 쓰는 짧은 표시 (예: "preset", "hf cache") */
+  label?: string;
+  /** Pi 1.9.0+: 비슷한 것들 사이의 순서. 작을수록 앞, 없으면 0 */
+  rank?: number;
 }
 
 /** get_session_stats 응답 중 화면에 쓰는 부분 */

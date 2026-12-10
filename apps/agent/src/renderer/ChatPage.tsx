@@ -29,6 +29,7 @@ import type { SessionStats, useAgentSession } from "./use-agent-session";
 import { formatCost, formatPercent, formatTokens } from "../../../desktop/src/renderer/format";
 import { QueuePanel } from "../../../desktop/src/renderer/RunStatus";
 import { restoreQueueToDraft } from "../../../desktop/src/renderer/run-status";
+import { ModelPicker } from "../../../desktop/src/renderer/ModelPicker";
 
 /** Pi의 steer: 지금 하던 도구 호출이 끝나는 대로 바로 전달한다 */
 const STEER_TITLE = "끼어들기 (Alt+Enter): 지금 하던 도구 호출이 끝나는 대로 바로 전달합니다";
@@ -260,7 +261,6 @@ export function ChatPage({
       input.current?.focus();
     });
 
-  const modelKey = model ? `${model.provider}/${model.id}` : "";
   const empty = chat.items.length === 0;
 
   return (
@@ -314,23 +314,13 @@ export function ChatPage({
               />
             </div>
             <span className="spacer" />
-            <select
-              className="model-select"
-              value={modelKey}
-              title="이 대화의 모델 (기본 모델·프로바이더 설정은 Pi Desktop에서)"
-              onChange={(e) => {
-                const picked = models.find((m) => `${m.provider}/${m.id}` === e.target.value);
-                if (picked) guard(() => agent.changeModel(picked.provider, picked.id));
-              }}
-            >
-              {!model && <option value="">모델 없음</option>}
-              {model && !models.some((m) => `${m.provider}/${m.id}` === modelKey) && <option value={modelKey}>{modelKey}</option>}
-              {models.map((m) => (
-                <option key={`${m.provider}/${m.id}`} value={`${m.provider}/${m.id}`}>
-                  {m.provider}/{m.name ?? m.id}
-                </option>
-              ))}
-            </select>
+            {/* Pi Desktop과 같은 검색 모델 선택기: 이름·ID·프로바이더·라벨로 찾고, 최근 사용, 프로바이더 안 rank 순 (Pi 1.9.0) */}
+            <ModelPicker
+              models={models}
+              current={model}
+              disabled={Boolean(lost)}
+              onPick={(picked) => guard(() => agent.changeModel(picked.provider, picked.id))}
+            />
             {kit === "missing" && <span className="badge bad">agent-kit 없음</span>}
             <SessionUsage stats={stats} />
             <button className="small" onClick={() => guard(agent.close)} title="이 대화의 Pi를 끝냅니다 (기록은 Pi 세션 폴더에 남음)">

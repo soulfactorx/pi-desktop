@@ -1,7 +1,7 @@
 # Pi Desktop — 설계 문서 (v0.71)
 
 > 목표: **Pi를 포크하지 않고**, 사용자가 설치한 `pi` 그대로(업데이트 계속 받으며) 위에 GUI를 얹는다.
-> 기준 버전: `@earendil-works/pi-coding-agent` 1.8.0 (2026-12). 1.8.0은 RPC·세션 파일 형식이 그대로라 앱 쪽에 바꿀 것이 없었고, Windows에서 MCP `command`에 인자를 붙여 쓰면 실패하게 바뀌어 MCP 화면이 나눠 쓰라고 알린다(pi-isolation `commandWarning`). 1.7.0에서 RPC 모드도 시작 진단(잘못된 models.json 등)을 stderr에 `Warning: …`로 쓴다 → host-agent가 시작 뒤 15초 동안 stderr를 읽어 `pi_diagnostic` 이벤트로 저널에 남기고 대화에 안내로 보인다. 1.6.1부터 `!` 명령의 잘린 출력은 저장 실패 이유(`fullOutputError`)를 준다. ※ 구 패키지명 `@mariozechner/pi-coding-agent`는 0.73.1에서 멈춰 있음.
+> 기준 버전: `@earendil-works/pi-coding-agent` 1.9.0 (2026-12). 1.9.0도 RPC·세션 파일 형식이 그대로다. 모델에 `label`·`rank`가 생겨 모델 선택기가 라벨을 보이고 찾기에 쓰며 프로바이더 안에서 rank 순으로 둔다(Pi `/model`과 같음). codemode가 연결된 MCP 서버를 `mcp_servers` 대신 시스템 프롬프트의 `codemode` 절에 적는다. Google AI Ultra 로그인은 Pi의 프로바이더 목록에서 그대로 온다. 1.8.0은 RPC·세션 파일 형식이 그대로라 앱 쪽에 바꿀 것이 없었고, Windows에서 MCP `command`에 인자를 붙여 쓰면 실패하게 바뀌어 MCP 화면이 나눠 쓰라고 알린다(pi-isolation `commandWarning`). 1.7.0에서 RPC 모드도 시작 진단(잘못된 models.json 등)을 stderr에 `Warning: …`로 쓴다 → host-agent가 시작 뒤 15초 동안 stderr를 읽어 `pi_diagnostic` 이벤트로 저널에 남기고 대화에 안내로 보인다. 1.6.1부터 `!` 명령의 잘린 출력은 저장 실패 이유(`fullOutputError`)를 준다. ※ 구 패키지명 `@mariozechner/pi-coding-agent`는 0.73.1에서 멈춰 있음.
 > 관련 문서: [세 앱의 역할과 데이터 경계](DESIGN-APPS.md), [Pi Desktop Agent 설계](DESIGN-AGENT.md), [Pi Desktop Mate 설계](DESIGN-MATE.md), [개발 방식](CONTRIBUTING.md). 사용법은 [apps/desktop/README.md](../apps/desktop/README.md)
 
 ## 0. 확정된 결정 (v0.2)
