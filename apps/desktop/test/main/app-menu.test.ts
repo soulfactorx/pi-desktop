@@ -10,6 +10,7 @@ const HANDLED = {
   workspaceSpecial: ["find", "palette", "folder-pick", "new-folder", "pi-providers", "pi-settings", "model", "thinking"],
   palette: [
     "session-new-here",
+    "next-prompt-settings",
     "session-export",
     "session-import",
     "export",
