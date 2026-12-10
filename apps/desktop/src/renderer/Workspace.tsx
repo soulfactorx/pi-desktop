@@ -555,6 +555,23 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
    * 중단. Pi는 abort만 하면 큐에 남은 메시지를 이어서 처리하므로, 큐를 먼저 입력창으로 꺼낸 뒤 멈춘다
    * (Pi rpc-commands.md clear_queue 안내와 같은 순서).
    */
+  const [modelPickerRequest, setModelPickerRequest] = useState<{ seq: number; query?: string }>();
+  /**
+   * 모델 고르기 (/model, 메뉴 → 세션 → 모델 고르기). 세션 바의 모델 선택기를 연다.
+   * 세션이 없으면 팔레트의 모델 묶음으로, 실행 중이면 바꿀 수 없다고 알린다.
+   */
+  function openModelPicker(query?: string) {
+    if (!session) {
+      void openPalette(query || "모델");
+      return;
+    }
+    if (chat.running) {
+      setInfo("실행 중에는 모델을 바꿀 수 없습니다. 끝나거나 중단한 뒤에 고르세요.");
+      return;
+    }
+    setModelPickerRequest((prev) => ({ seq: (prev?.seq ?? 0) + 1, ...(query ? { query } : {}) }));
+  }
+
   /** 명령 팔레트를 연다. 최근 기록과 Pi 명령 목록을 함께 읽는다 */
   async function openPalette(query?: string) {
     setPalette({ history: [], ...(query ? { query } : {}) });
@@ -793,7 +810,7 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
         group: "모델",
         title: model.name ?? model.id,
         hint: model.provider,
-        keywords: model.id,
+        keywords: `model ${model.id}`,
         disabled: !idle || (current?.provider === model.provider && current.id === model.id),
         run: () => void guard(() => sessionInfo.setModel(model.provider, model.id)),
       });
@@ -842,7 +859,7 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
       case "model": {
         const target = args ? splitModelArg(args) : undefined;
         if (target) await sessionInfo.setModel(target.provider, target.modelId);
-        else void openPalette(args || "model");
+        else openModelPicker(args);
         return;
       }
       case "thinking":
@@ -1001,7 +1018,7 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
         setPiManagerOpen(true);
         return;
       case "model":
-        void openPalette("model");
+        openModelPicker();
         return;
       case "thinking":
         void openPalette("Thinking");
@@ -1468,6 +1485,7 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
           }}
           treeOpen={treeOpen}
           onToggleTree={() => setTreeOpen((open) => !open)}
+          modelPickerRequest={modelPickerRequest}
         />
       )}
 

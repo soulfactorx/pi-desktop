@@ -314,9 +314,12 @@ export function Composer(props: ComposerProps) {
         setSelected((i) => (i + step + suggestions.length) % suggestions.length);
         return;
       }
-      if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey)) {
+      const pick = suggestions[selected] ?? suggestions[0]!;
+      // 명령 이름을 다 친 채 Enter면 채우지 않고 바로 실행한다 (/model ↵ 한 번에 열린다). Tab은 늘 채운다.
+      const typedWhole = mode === "slash" && pick.label === value.trim();
+      if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey && !typedWhole)) {
         e.preventDefault();
-        (suggestions[selected] ?? suggestions[0]!).apply();
+        pick.apply();
         return;
       }
       if (e.key === "Escape") {

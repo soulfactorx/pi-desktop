@@ -14,6 +14,8 @@ interface Props {
   placeholder?: string;
   /** false: 최근 사용을 보이지도 적지도 않는다 (모델을 쓰는 게 아니라 고르기만 할 때, 예: 복사할 모델) */
   remember?: boolean;
+  /** 바깥에서 열기 (/model, 메뉴 → 모델 고르기). 값이 바뀔 때마다 열고 query를 검색칸에 넣는다 */
+  openRequest?: { seq: number; query?: string };
 }
 
 /**
@@ -21,7 +23,7 @@ interface Props {
  * - 검색어가 없으면 최근 사용(모든 탭 공통 5개)을 맨 위에, 이어서 프로바이더별로
  * - ↑·↓로 고르고 Enter로 정하며, Esc나 바깥을 누르면 닫는다
  */
-export function ModelPicker({ models, current, disabled, onPick, placeholder, remember = true }: Props) {
+export function ModelPicker({ models, current, disabled, onPick, placeholder, remember = true, openRequest }: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(-1);
@@ -44,6 +46,15 @@ export function ModelPicker({ models, current, disabled, onPick, placeholder, re
     if (!open) return;
     list.current?.querySelector<HTMLElement>(`[data-index="${selected}"]`)?.scrollIntoView({ block: "nearest" });
   }, [selected, open]);
+
+  // 바깥에서 연다. /model은 잠깐 막힌 사이(명령 처리 중)에 오므로, 막힘이 풀리면 그때 연다.
+  const handled = useRef(openRequest?.seq);
+  useEffect(() => {
+    if (!openRequest || disabled || handled.current === openRequest.seq) return;
+    handled.current = openRequest.seq;
+    setQuery(openRequest.query ?? "");
+    setOpen(true);
+  }, [openRequest?.seq, disabled]);
 
   // 바깥을 누르면 닫는다.
   useEffect(() => {
