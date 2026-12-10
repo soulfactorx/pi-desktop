@@ -107,6 +107,7 @@ export function ChatView({ overview, now, act }: { overview: Overview; now: numb
     const attached = withImages ? images : [];
     if ((!t && attached.length === 0) || sending) return;
     setSending(true);
+    dismissNextPrompt();
     const ok = await act(() => window.mate.chatSend(t, to, attached.length > 0 ? attached : undefined));
     setSending(false);
     if (ok) {

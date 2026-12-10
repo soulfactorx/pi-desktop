@@ -202,6 +202,8 @@ export function Composer(props: ComposerProps) {
 
   function submit(behavior?: "steer" | "followUp") {
     if (parsed.kind === "empty") return;
+    // 보내면 지난 예측은 버린다 (답이 시작되기 전 잠깐 다시 보이지 않게)
+    props.onNextPromptDismiss?.();
     writeHistory(pushHistory(readHistory(), value));
     browsing.current = undefined;
     if (parsed.kind === "prompt") {

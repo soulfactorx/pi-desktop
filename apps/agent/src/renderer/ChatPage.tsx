@@ -136,6 +136,7 @@ export function ChatPage({
     if (!message || !session) return;
     const sending = images;
     setDraft("");
+    dismissNextPrompt();
     setImages([]);
     setAttachNote(undefined);
     guard(() => agent.send(message, sending, behavior));
