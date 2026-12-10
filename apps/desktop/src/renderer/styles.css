@@ -5170,6 +5170,15 @@ img.zoomable {
   color: var(--accent);
 }
 
+/* 복사한 새 이슈 주소. 복사가 안 되는 곳(http 웹)에서는 골라서 직접 복사한다 */
+.report-url {
+  width: 100%;
+  box-sizing: border-box;
+  font: 12px var(--mono, monospace);
+  word-break: break-all;
+  resize: vertical;
+}
+
 .report-steps {
   margin: 6px 0 10px;
   padding-left: 20px;

@@ -379,7 +379,8 @@ function ReportDialog({ initial, onClose }: { initial: DialogState; onClose: () 
   const [pi] = useState(piContext);
   const [errors] = useState(clientErrors);
   const [preview, setPreview] = useState(false);
-  const [sent, setSent] = useState<{ bodyInUrl: boolean }>();
+  // opened: 이 기기의 기본 브라우저로 열었다. copied: 주소만 복사했다 (다른 브라우저·나중에 로그인해서 열 사람)
+  const [sent, setSent] = useState<{ bodyInUrl: boolean; how: "opened" | "copied"; url: string }>();
   const [note, setNote] = useState<string>();
   const client = useMemo(
     () => ({ userAgent: navigator.userAgent, screen: { w: window.screen.width, h: window.screen.height, dpr: window.devicePixelRatio } }),
@@ -423,7 +424,20 @@ function ReportDialog({ initial, onClose }: { initial: DialogState; onClose: () 
       setNote(ok ? "본문이 길어 클립보드에 복사했습니다. GitHub 화면의 본문 칸에 붙여 넣으세요." : "본문을 복사하지 못했습니다. 아래 '본문 복사'를 눌러 보세요.");
     }
     window.open(url, "_blank", "noopener");
-    setSent({ bodyInUrl });
+    setSent({ bodyInUrl, how: "opened", url });
+  };
+
+  /** 새 이슈 주소만 복사한다. 쓰는 브라우저(로그인한 브라우저)의 주소창에 붙여 넣어 연다 */
+  const copyUrl = async () => {
+    saveHide(hide);
+    const { url, bodyInUrl } = issueUrl(issue);
+    const ok = await copyText(url);
+    setNote(
+      ok
+        ? `새 이슈 주소를 복사했습니다.${bodyInUrl ? "" : " 본문이 길어 주소에 다 담지 못했으니, 주소를 연 뒤 '본문 복사'로 본문도 붙여 넣으세요."}`
+        : "주소를 복사하지 못했습니다. 아래 칸의 주소를 골라 직접 복사하세요.",
+    );
+    setSent({ bodyInUrl, how: "copied", url });
   };
 
   return (
@@ -439,13 +453,32 @@ function ReportDialog({ initial, onClose }: { initial: DialogState; onClose: () 
           <>
             <h3 className="modal-title">GitHub에서 마무리하세요</h3>
             <ol className="report-steps">
-              <li>브라우저에 열린 새 이슈 화면에서 GitHub에 로그인합니다.</li>
-              {!sent.bodyInUrl && <li>본문 칸의 안내 글을 지우고 붙여 넣습니다 (Ctrl+V). 본문은 클립보드에 있습니다.</li>}
+              {sent.how === "copied" && <li>쓰는 브라우저의 주소창에 복사한 주소를 붙여 넣고 엽니다 (아래 칸의 주소와 같습니다).</li>}
+              <li>{sent.how === "copied" ? "새 이슈 화면에서" : "브라우저에 열린 새 이슈 화면에서"} GitHub에 로그인합니다 (로그인돼 있으면 건너뜁니다).</li>
+              {!sent.bodyInUrl &&
+                (sent.how === "copied" ? (
+                  <li>"본문 복사"를 누르고, 본문 칸의 안내 글을 지운 뒤 붙여 넣습니다 (Ctrl+V).</li>
+                ) : (
+                  <li>본문 칸의 안내 글을 지우고 붙여 넣습니다 (Ctrl+V). 본문은 클립보드에 있습니다.</li>
+                ))}
               {initial.screenshot && include.screenshot && <li>"스크린샷 복사"를 누르고 본문의 스크린샷 자리에 붙여 넣습니다.</li>}
               <li>공개되어도 괜찮은 내용인지 한 번 더 보고 "Create"를 누릅니다.</li>
             </ol>
+            {sent.how === "copied" && (
+              <textarea
+                className="report-url"
+                readOnly
+                rows={3}
+                value={sent.url}
+                aria-label="새 이슈 주소"
+                onFocus={(e) => e.currentTarget.select()}
+              />
+            )}
             {note && <p className="report-note">{note}</p>}
             <div className="modal-actions">
+              <button type="button" onClick={() => void copyText(sent.url).then((ok) => setNote(ok ? "새 이슈 주소를 복사했습니다." : "주소를 복사하지 못했습니다."))}>
+                주소 복사
+              </button>
               <button type="button" onClick={() => void copyText(issue.body).then((ok) => setNote(ok ? "본문을 복사했습니다." : "본문을 복사하지 못했습니다."))}>
                 본문 복사
               </button>
@@ -561,6 +594,14 @@ function ReportDialog({ initial, onClose }: { initial: DialogState; onClose: () 
               </button>
               <button type="button" onClick={() => void copyText(`${issue.title}\n\n${issue.body}`).then((ok) => setNote(ok ? "제목과 본문을 복사했습니다." : "복사하지 못했습니다."))}>
                 본문 복사
+              </button>
+              <button
+                type="button"
+                disabled={!ready}
+                title={ready ? "다른 브라우저에서 열 수 있게 새 이슈 주소를 복사합니다" : "제목과 설명을 적어 주세요"}
+                onClick={() => void copyUrl()}
+              >
+                주소 복사
               </button>
               <button type="button" className="primary" disabled={!ready} title={ready ? "" : "제목과 설명을 적어 주세요"} onClick={() => void send()}>
                 GitHub에서 열기
