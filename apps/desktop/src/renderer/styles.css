@@ -5897,6 +5897,6 @@ button.session-meta:focus-visible {
 .next-prompt-hint button.muted {
   color: var(--muted);
 }
-.next-prompt-hint button:hover {
+.next-prompt-hint button:hover:not(:disabled) {
   text-decoration: underline;
 }

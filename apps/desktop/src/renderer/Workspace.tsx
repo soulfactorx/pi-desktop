@@ -336,8 +336,8 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
   // 다음 입력 예측: 답이 끝나면 입력창에 흐린 글로 (기본 켬, 입력창 아래 "끄기"나 명령 팔레트로 끈다)
   const [nextPromptOn, setNextPromptOn] = useNextPromptEnabled();
   const [nextPrompt, dismissNextPrompt] = useNextPrompt({
-    hostId,
-    sessionId: session?.sessionId,
+    request: (params) => window.piDesktop.nextPrompt(hostId, params),
+    scope: `${hostId}:${session?.sessionId ?? ""}`,
     items: chat.items,
     running: chat.running,
     model: sessionInfo.info.model ? `${sessionInfo.info.model.provider}/${sessionInfo.info.model.id}` : undefined,

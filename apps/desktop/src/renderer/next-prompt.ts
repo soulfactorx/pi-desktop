@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { NextPromptParams, NextPromptResult } from "@pi-desktop/host-protocol/messages";
 import type { ChatItem } from "./chat-state";
 
 /**
@@ -120,9 +121,10 @@ export function shouldPredict(items: readonly ChatItem[], now: number): boolean 
 }
 
 interface Options {
-  hostId: string;
-  /** 세션이 바뀌면 지난 예측을 버린다 */
-  sessionId: string | undefined;
+  /** 데몬에 예측을 묻는다 (Pi Desktop은 piDesktop.nextPrompt, Agent는 agent.nextPrompt) */
+  request: (params: NextPromptParams) => Promise<NextPromptResult>;
+  /** 이 값이 바뀌면(호스트·세션) 지난 예측을 버린다 */
+  scope: string;
   items: readonly ChatItem[];
   running: boolean;
   /** 세션의 모델 ("provider/id"). 없으면 Pi 기본 모델 */
@@ -132,42 +134,41 @@ interface Options {
 }
 
 /** 답이 끝날 때마다 다음 입력을 예측한다. 돌려주는 글이 비면 보이지 않는다 */
-export function useNextPrompt({ hostId, sessionId, items, running, model, active }: Options): [string, () => void] {
+export function useNextPrompt({ request, scope, items, running, model, active }: Options): [string, () => void] {
   const [text, setText] = useState("");
-  const request = useRef(0);
+  const counter = useRef(0);
   const wasRunning = useRef(running);
-  const latest = useRef({ items, model });
-  latest.current = { items, model };
+  const latest = useRef({ items, model, request });
+  latest.current = { items, model, request };
 
   // 세션이 바뀌거나 꺼지면 버린다
   useEffect(() => {
-    request.current++;
+    counter.current++;
     setText("");
-  }, [hostId, sessionId, active]);
+  }, [scope, active]);
 
   useEffect(() => {
     const finished = wasRunning.current && !running;
     wasRunning.current = running;
     if (running) {
-      request.current++;
+      counter.current++;
       setText("");
       return;
     }
     if (!finished || !active) return;
-    const { items: now, model: currentModel } = latest.current;
+    const { items: now, model: currentModel, request: ask } = latest.current;
     if (!shouldPredict(now, Date.now())) return;
     const transcript = nextPromptTranscript(now);
     if (!transcript) return;
-    const id = ++request.current;
-    void window.piDesktop
-      .nextPrompt(hostId, { transcript, ...(currentModel ? { model: currentModel } : {}) })
+    const id = ++counter.current;
+    void ask({ transcript, ...(currentModel ? { model: currentModel } : {}) })
       .then((result) => {
-        if (id === request.current) setText(result.text);
+        if (id === counter.current) setText(result.text);
       })
       .catch(() => {
         // 예측은 덤이다. 실패하면 보이지 않을 뿐이다
       });
-  }, [running, active, hostId]);
+  }, [running, active, scope]);
 
   return [text, () => setText("")];
 }
