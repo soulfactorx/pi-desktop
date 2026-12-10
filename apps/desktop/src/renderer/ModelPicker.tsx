@@ -130,6 +130,7 @@ export function ModelPicker({ models, current, disabled, onPick }: Props) {
                     <span className="model-picker-item-id">{row.model.id}</span>
                   )}
                   <span className="model-picker-item-meta">
+                    {row.model.label && <span className="model-badge">{row.model.label}</span>}
                     {row.model.reasoning && <span className="model-badge">추론</span>}
                     {row.model.contextWindow ? `${formatTokens(row.model.contextWindow)}` : ""}
                   </span>

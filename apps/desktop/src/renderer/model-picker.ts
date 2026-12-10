@@ -15,7 +15,8 @@ export const RECENT_LIMIT = appDefault("app.recentModels");
  * 선택기에 보여줄 줄을 만든다.
  * - 목록에 없는 현재 모델(예: 확장이 바꾼 모델)도 넣는다
  * - 검색어가 없으면 "최근 사용"을 맨 위에 두고, 이어서 프로바이더별로 묶는다 (최근 모델은 아래에서도 보인다)
- * - 검색어가 있으면 이름·ID·프로바이더로 거르고 최근 사용 묶음은 두지 않는다
+ * - 검색어가 있으면 이름·ID·프로바이더·라벨로 거르고 최근 사용 묶음은 두지 않는다
+ * - 프로바이더 안에서는 Pi의 rank 순(작을수록 앞, 같으면 받은 순서). Pi /model과 같다 (Pi 1.9.0)
  */
 export function pickerRows(
   models: readonly ModelInfo[],
@@ -37,14 +38,16 @@ export function pickerRows(
 
   const groups = new Map<string, ModelInfo[]>();
   for (const model of all) {
-    if (!matchesQuery(query, [model.name, model.id, model.provider])) continue;
+    if (!matchesQuery(query, [model.name, model.id, model.provider, model.label])) continue;
     const list = groups.get(model.provider) ?? [];
     list.push(model);
     groups.set(model.provider, list);
   }
   for (const [provider, list] of groups) {
     rows.push({ type: "header", label: provider });
-    for (const model of list) rows.push({ type: "model", model, key: modelKey(model) });
+    // sort는 안정 정렬이라 rank가 같으면 받은 순서를 지킨다
+    const ranked = [...list].sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0));
+    for (const model of ranked) rows.push({ type: "model", model, key: modelKey(model) });
   }
   return rows;
 }
