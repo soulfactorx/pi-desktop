@@ -21,6 +21,10 @@ export interface ModelRef {
   name?: string;
   /** 받는 입력 (예: ["text", "image"]) */
   input?: string[];
+  /** Pi 1.9.0+: 이름 옆에 보이는 짧은 표시 (예: "preset", "hf cache") */
+  label?: string;
+  /** Pi 1.9.0+: 비슷한 것들 사이의 순서. 작을수록 앞, 없으면 0 */
+  rank?: number;
 }
 
 /** get_session_stats 중 화면에 쓰는 부분 (Pi Desktop use-session-info와 같음) */
@@ -154,7 +158,16 @@ export function useAgentSession() {
     setModel(current ? { provider: current.provider, id: current.id, name: current.name, input: current.input } : undefined);
     const available = await api().sendCommand(sessionId, { type: "get_available_models" });
     const list = (available.data as { models?: ModelRef[] } | undefined)?.models ?? [];
-    setModels(list.map((m) => ({ provider: m.provider, id: m.id, name: m.name, input: m.input })));
+    setModels(
+      list.map((m) => ({
+        provider: m.provider,
+        id: m.id,
+        name: m.name,
+        input: m.input,
+        ...(m.label ? { label: m.label } : {}),
+        ...(typeof m.rank === "number" ? { rank: m.rank } : {}),
+      })),
+    );
   }, []);
 
   /** 세션에 처음부터 붙는다. 저널 앞부분이 잘렸으면 Pi가 가진 대화 전체로 다시 그린다 */

@@ -29,6 +29,7 @@ import type { SessionStats, useAgentSession } from "./use-agent-session";
 import { formatCost, formatPercent, formatTokens } from "../../../desktop/src/renderer/format";
 import { QueuePanel } from "../../../desktop/src/renderer/RunStatus";
 import { restoreQueueToDraft } from "../../../desktop/src/renderer/run-status";
+import { modelOptionText, orderModels } from "./model-list";
 
 /** Pi의 steer: 지금 하던 도구 호출이 끝나는 대로 바로 전달한다 */
 const STEER_TITLE = "끼어들기 (Alt+Enter): 지금 하던 도구 호출이 끝나는 대로 바로 전달합니다";
@@ -325,9 +326,9 @@ export function ChatPage({
             >
               {!model && <option value="">모델 없음</option>}
               {model && !models.some((m) => `${m.provider}/${m.id}` === modelKey) && <option value={modelKey}>{modelKey}</option>}
-              {models.map((m) => (
+              {orderModels(models).map((m) => (
                 <option key={`${m.provider}/${m.id}`} value={`${m.provider}/${m.id}`}>
-                  {m.provider}/{m.name ?? m.id}
+                  {modelOptionText(m)}
                 </option>
               ))}
             </select>
