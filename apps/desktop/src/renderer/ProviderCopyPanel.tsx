@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { HostDescriptor } from "../shared/api";
 import { droppedText, isAlreadyExists, isLocalEndpoint } from "./copy-view";
 import { errorText } from "./folder-browser";
+import { ModelPicker } from "./ModelPicker";
 
 interface Props {
   hosts: HostDescriptor[];
@@ -60,6 +61,7 @@ export function ProviderCopyPanel({ hosts, fromHostId, providerId, baseUrl, mode
     }
   }
 
+  const pickable = useMemo(() => models.map((id) => ({ provider: providerId, id })), [models, providerId]);
   const hostLabel = hosts.find((h) => h.id === toHostId)?.label ?? toHostId;
   const dropped = exported ? droppedText(exported.dropped) : undefined;
   const what = modelId ? `${providerId}/${modelId} 모델` : providerId;
@@ -72,17 +74,22 @@ export function ProviderCopyPanel({ hosts, fromHostId, providerId, baseUrl, mode
         </span>
       ) : (
         <div className="provider-copy-body">
-          <label>
+          <div className="provider-copy-what">
             복사할 것{" "}
-            <select value={modelId} onChange={(e) => setModelId(e.target.value)}>
-              <option value="">프로바이더 전체 ({providerId})</option>
-              {models.map((m) => (
-                <option key={m} value={m}>
-                  모델 하나: {m}
-                </option>
-              ))}
-            </select>
-          </label>
+            <ModelPicker
+              models={pickable}
+              current={modelId ? { provider: providerId, id: modelId } : undefined}
+              disabled={busy}
+              remember={false}
+              placeholder={`프로바이더 전체 (${providerId})`}
+              onPick={(m) => setModelId(m.id)}
+            />
+            {modelId && (
+              <button type="button" className="small" onClick={() => setModelId("")}>
+                프로바이더 전체
+              </button>
+            )}
+          </div>
           <label>
             복사할 호스트{" "}
             <select value={toHostId} onChange={(e) => setToHostId(e.target.value)}>

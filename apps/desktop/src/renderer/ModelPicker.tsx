@@ -12,6 +12,8 @@ interface Props {
   onPick: (model: ModelInfo) => void;
   /** 고른 모델이 없을 때 버튼에 보일 글 (기본: "불러오는 중…") */
   placeholder?: string;
+  /** false: 최근 사용을 보이지도 적지도 않는다 (모델을 쓰는 게 아니라 고르기만 할 때, 예: 복사할 모델) */
+  remember?: boolean;
 }
 
 /**
@@ -19,11 +21,11 @@ interface Props {
  * - 검색어가 없으면 최근 사용(모든 탭 공통 5개)을 맨 위에, 이어서 프로바이더별로
  * - ↑·↓로 고르고 Enter로 정하며, Esc나 바깥을 누르면 닫는다
  */
-export function ModelPicker({ models, current, disabled, onPick, placeholder }: Props) {
+export function ModelPicker({ models, current, disabled, onPick, placeholder, remember = true }: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(-1);
-  const [recent, setRecent] = useState<string[]>(readRecent);
+  const [recent, setRecent] = useState<string[]>(() => (remember ? readRecent() : []));
   const root = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
 
@@ -54,9 +56,11 @@ export function ModelPicker({ models, current, disabled, onPick, placeholder }: 
   }, [open]);
 
   function pick(model: ModelInfo) {
-    const next = pushRecent(recent, modelKey(model));
-    setRecent(next);
-    writeRecent(next);
+    if (remember) {
+      const next = pushRecent(recent, modelKey(model));
+      setRecent(next);
+      writeRecent(next);
+    }
     setOpen(false);
     if (!current || modelKey(model) !== modelKey(current)) onPick(model);
   }
