@@ -84,6 +84,7 @@ export function appMenuTemplate(platform: NodeJS.Platform, actions: MenuActions)
         item("resources", "리소스"),
         item("tree", "세션 트리"),
         item("activity", "활동·작업 기록"),
+        item("next-prompt-settings", "다음 입력 예측…"),
         { type: "separator" },
         item("theme", "화면 테마…"),
         item("remote-web", "원격 접속 (브라우저)…"),

@@ -44,6 +44,7 @@ export const WEB_MENU: WebMenuGroup[] = [
       command("resources", "리소스"),
       command("tree", "세션 트리"),
       command("activity", "활동·작업 기록"),
+      command("next-prompt-settings", "다음 입력 예측…"),
       command("theme", "화면 테마…"),
     ],
   },
