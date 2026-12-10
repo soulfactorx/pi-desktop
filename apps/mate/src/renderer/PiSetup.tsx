@@ -1,6 +1,8 @@
 import { useState } from "react";
 import type { PiSetupView } from "../shared/api";
 import type { Act } from "./App";
+import { ModelPicker } from "../../../desktop/src/renderer/ModelPicker";
+import type { ModelInfo } from "../../../desktop/src/renderer/use-session-info";
 import { piSetupIssues } from "./mate-view";
 
 /**
@@ -57,12 +59,9 @@ export function PiSetupBanner({
   );
 }
 
-const INHERIT = "__inherit__";
-const CUSTOM = "__custom__";
-
 /**
- * 모델 고르기: 첫 항목은 "따르기"(value가 비어 있음), 그 아래 Pi에서 쓸 수 있는 모델(프로바이더별), 마지막에 직접 입력.
- * 목록에 없는 값이 들어 있으면 직접 입력 칸을 보인다.
+ * 모델 고르기: Pi Desktop의 모델 선택기(검색·최근 사용·프로바이더별)를 같이 쓴다.
+ * 값이 비어 있으면 "따르기"(inheritLabel)를 보이고, 목록에 없는 값은 직접 입력 칸으로 넣는다.
  */
 export function ModelSelect({
   value,
@@ -78,38 +77,37 @@ export function ModelSelect({
   const models = setup?.models ?? [];
   const known = models.some((m) => `${m.provider}/${m.id}` === value);
   const [custom, setCustom] = useState(!!value && !known && models.length > 0);
-  // 직접 입력을 골랐으면 값이 비어 있어도 입력 칸을 보인다
-  const selected = custom ? CUSTOM : !value ? INHERIT : known ? value : CUSTOM;
-  const providers = [...new Set(models.map((m) => m.provider))];
   return (
-    <div className="row">
-      <select
-        value={selected}
-        onChange={(e) => {
-          const next = e.target.value;
-          if (next === CUSTOM) return setCustom(true);
+    <div className="row model-select">
+      <ModelPicker
+        models={models}
+        current={value ? modelFromValue(value) : undefined}
+        disabled={!setup}
+        placeholder={setup ? inheritLabel : "모델 목록을 불러오는 중…"}
+        onPick={(picked) => {
           setCustom(false);
-          onChange(next === INHERIT ? "" : next);
+          onChange(`${picked.provider}/${picked.id}`);
         }}
-      >
-        <option value={INHERIT}>{inheritLabel}</option>
-        {providers.map((provider) => (
-          <optgroup key={provider} label={provider}>
-            {models
-              .filter((m) => m.provider === provider)
-              .map((m) => (
-                <option key={m.id} value={`${m.provider}/${m.id}`}>
-                  {m.id}
-                </option>
-              ))}
-          </optgroup>
-        ))}
-        <option value={CUSTOM}>직접 입력…</option>
-      </select>
-      {selected === CUSTOM && (
-        <input className="grow" value={value} onChange={(e) => onChange(e.target.value.trim())} placeholder="provider/model-id" autoFocus={custom} />
+      />
+      {value && (
+        <button type="button" onClick={() => (setCustom(false), onChange(""))} title={inheritLabel}>
+          따르기
+        </button>
       )}
-      {!setup && <span className="muted small-text">모델 목록을 불러오는 중…</span>}
+      {!custom && (
+        <button type="button" onClick={() => setCustom(true)}>
+          직접 입력…
+        </button>
+      )}
+      {custom && (
+        <input className="grow" value={value} onChange={(e) => onChange(e.target.value.trim())} placeholder="provider/model-id" autoFocus />
+      )}
     </div>
   );
+}
+
+/** "provider/id"를 선택기가 쓰는 모델로 바꾼다. 목록에 없는 값(직접 입력)도 그대로 보인다 */
+export function modelFromValue(value: string): ModelInfo {
+  const at = value.indexOf("/");
+  return at > 0 ? { provider: value.slice(0, at), id: value.slice(at + 1) } : { provider: "", id: value };
 }

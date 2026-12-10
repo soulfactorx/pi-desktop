@@ -10,6 +10,8 @@ interface Props {
   current: ModelInfo | undefined;
   disabled: boolean;
   onPick: (model: ModelInfo) => void;
+  /** 고른 모델이 없을 때 버튼에 보일 글 (기본: "불러오는 중…") */
+  placeholder?: string;
 }
 
 /**
@@ -17,7 +19,7 @@ interface Props {
  * - 검색어가 없으면 최근 사용(모든 탭 공통 5개)을 맨 위에, 이어서 프로바이더별로
  * - ↑·↓로 고르고 Enter로 정하며, Esc나 바깥을 누르면 닫는다
  */
-export function ModelPicker({ models, current, disabled, onPick }: Props) {
+export function ModelPicker({ models, current, disabled, onPick, placeholder }: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(-1);
@@ -88,7 +90,7 @@ export function ModelPicker({ models, current, disabled, onPick }: Props) {
         }}
         title={current ? `${current.provider}/${current.id}` : undefined}
       >
-        <span className="model-picker-name">{current ? (current.name ?? current.id) : "불러오는 중…"}</span>
+        <span className="model-picker-name">{current ? (current.name ?? current.id) : (placeholder ?? "불러오는 중…")}</span>
         {current && <span className="model-picker-provider">{current.provider}</span>}
         <span className="model-picker-caret">▾</span>
       </button>
