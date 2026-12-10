@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { TunablesPanel } from "@pi-desktop/tunables-ui";
 import { isWebClient } from "./clipboard-images";
+import { useNextPromptEnabled } from "../../../desktop/src/renderer/next-prompt";
 
 /**
  * Agent 설정. 셸이 하나로 갖는 것은 여기 두지 않는다 (설계 DESIGN-ONE-APP.md §7):
@@ -14,6 +15,7 @@ export function SettingsPage({ onError }: { onError: (message: string) => void }
     window.piAgent.getElevation().then(setElevation, (error: unknown) => onError(String(error)));
   }, []);
   const web = isWebClient();
+  const [nextPromptOn, setNextPromptOn] = useNextPromptEnabled();
   return (
     <div className="page">
       <header className="page-head">
@@ -26,6 +28,18 @@ export function SettingsPage({ onError }: { onError: (message: string) => void }
             Pi 관리 열기
           </button>
         </p>
+
+        <section className="card">
+          <h3>입력창</h3>
+          <label className="check-row">
+            <input type="checkbox" checked={nextPromptOn} onChange={(e) => setNextPromptOn(e.target.checked)} />
+            <span>다음 입력 예측 (기본 켜짐)</span>
+          </label>
+          <p className="muted small-text">
+            답이 끝나면 다음에 칠 말을 예측해 비어 있는 입력창에 흐린 글로 보입니다. Tab(휴대폰은 "예측 채우기")으로 채우고 Esc로 치웁니다. 답마다
+            대화 모델을 한 번 더 짧게 부르므로 그만큼 토큰을 씁니다. 이 기기에만 적용됩니다.
+          </p>
+        </section>
 
         <section className="card">
           <h3>관리자 권한 실행</h3>

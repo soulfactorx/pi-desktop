@@ -31,6 +31,7 @@ export function createAgentApi(ipcRenderer: IpcRenderer): AgentApi {
     setScheduleEnabled: (id, enabled) => ipcRenderer.invoke(IpcChannels.setScheduleEnabled, id, enabled),
     removeSchedule: (id) => ipcRenderer.invoke(IpcChannels.removeSchedule, id),
     piSetup: () => ipcRenderer.invoke(IpcChannels.piSetup),
+    nextPrompt: (params) => ipcRenderer.invoke(IpcChannels.nextPrompt, params),
     openPiManager: () => ipcRenderer.invoke(IpcChannels.openPiManager),
     listSessions: () => ipcRenderer.invoke(IpcChannels.listSessions),
     closeSession: (sessionId) => ipcRenderer.invoke(IpcChannels.closeSession, sessionId),
