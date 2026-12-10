@@ -120,13 +120,15 @@ export function shouldPredict(items: readonly ChatItem[], now: number): boolean 
   return items.some((i) => i.kind === "user");
 }
 
-interface Options {
-  /** 데몬에 예측을 묻는다 (Pi Desktop은 piDesktop.nextPrompt, Agent는 agent.nextPrompt) */
+interface PredictionOptions {
+  /** 데몬에 예측을 묻는다 (Pi Desktop은 piDesktop.nextPrompt, Agent는 piAgent.nextPrompt, Mate는 실행기) */
   request: (params: NextPromptParams) => Promise<NextPromptResult>;
   /** 이 값이 바뀌면(호스트·세션) 지난 예측을 버린다 */
   scope: string;
-  items: readonly ChatItem[];
+  /** 답을 쓰는 중인지. true → false로 바뀔 때 예측한다 */
   running: boolean;
+  /** 보낼 대화 요약. 예측할 때가 아니면 undefined (방금 끝난 정상 답이 아님 등) */
+  build: () => string | undefined;
   /** 세션의 모델 ("provider/id"). 없으면 Pi 기본 모델 */
   model: string | undefined;
   /** 끄기 설정이거나 입력을 잠갔으면 false */
@@ -134,12 +136,12 @@ interface Options {
 }
 
 /** 답이 끝날 때마다 다음 입력을 예측한다. 돌려주는 글이 비면 보이지 않는다 */
-export function useNextPrompt({ request, scope, items, running, model, active }: Options): [string, () => void] {
+export function usePrediction({ request, scope, running, build, model, active }: PredictionOptions): [string, () => void] {
   const [text, setText] = useState("");
   const counter = useRef(0);
   const wasRunning = useRef(running);
-  const latest = useRef({ items, model, request });
-  latest.current = { items, model, request };
+  const latest = useRef({ build, model, request });
+  latest.current = { build, model, request };
 
   // 세션이 바뀌거나 꺼지면 버린다
   useEffect(() => {
@@ -156,9 +158,8 @@ export function useNextPrompt({ request, scope, items, running, model, active }:
       return;
     }
     if (!finished || !active) return;
-    const { items: now, model: currentModel, request: ask } = latest.current;
-    if (!shouldPredict(now, Date.now())) return;
-    const transcript = nextPromptTranscript(now);
+    const { build: make, model: currentModel, request: ask } = latest.current;
+    const transcript = make();
     if (!transcript) return;
     const id = ++counter.current;
     void ask({ transcript, ...(currentModel ? { model: currentModel } : {}) })
@@ -171,4 +172,10 @@ export function useNextPrompt({ request, scope, items, running, model, active }:
   }, [running, active, scope]);
 
   return [text, () => setText("")];
+}
+
+/** Pi 채팅(Pi Desktop·Agent)용: 채팅 항목으로 요약을 만든다 */
+export function useNextPrompt(options: Omit<PredictionOptions, "build"> & { items: readonly ChatItem[] }): [string, () => void] {
+  const { items, ...rest } = options;
+  return usePrediction({ ...rest, build: () => (shouldPredict(items, Date.now()) ? nextPromptTranscript(items) : undefined) || undefined });
 }
