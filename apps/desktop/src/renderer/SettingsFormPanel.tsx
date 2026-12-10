@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState, type ReactElement } from "react";
 import type { PiModelsResult, SettingsTarget } from "@pi-desktop/host-protocol/messages";
 import { errorText } from "./folder-browser";
 import { SettingsJsonEditor } from "./SettingsJsonEditor";
+import { ModelPicker } from "./ModelPicker";
+import type { ModelInfo } from "./use-session-info";
 import {
   changedEdits,
   modelChoices,
@@ -174,6 +176,19 @@ function SettingsForm({ hostId, target }: { hostId: string; target: SettingsTarg
       key={f.key}
       field={f}
       {...(isModelField(f) && models ? { choices: modelChoices(f.key, models.models, provider) } : {})}
+      {...(f.key === "defaultModel" && models && models.models.length > 0
+        ? {
+            picker: {
+              models: models.models,
+              provider,
+              // 모델을 고르면 그 프로바이더도 함께 정한다 (Pi는 defaultProvider·defaultModel을 짝으로 읽는다)
+              onPick: (m: ModelInfo) => {
+                edit("defaultProvider", m.provider);
+                edit("defaultModel", m.id);
+              },
+            },
+          }
+        : {})}
       {...(isModelField(f)
         ? {
             hint: !models
@@ -314,6 +329,7 @@ function FieldRow({
   onDraft,
   choices,
   hint,
+  picker,
 }: {
   field: SettingsField;
   saved: unknown;
@@ -325,12 +341,33 @@ function FieldRow({
   choices?: string[] | undefined;
   /** 칸 아래 안내 */
   hint?: string | undefined;
+  /** defaultModel: 모델 선택기(검색·최근 사용·프로바이더별)로 고른다 */
+  picker?: { models: ModelInfo[]; provider: unknown; onPick: (model: ModelInfo) => void } | undefined;
 }) {
   const defaultText = field.default !== undefined ? ` (${settingText(field.default)})` : "";
   // 목록에 없는 값을 직접 쓰는 중 (선택지가 있어도 "직접 입력…"을 고르면 글자 칸으로)
   const [typing, setTyping] = useState(false);
   let control: ReactElement;
-  if (field.kind === "string" && choices && !typing) {
+  if (field.kind === "string" && picker && !typing) {
+    const id = typeof value === "string" ? value : undefined;
+    const provider = typeof picker.provider === "string" ? picker.provider : "";
+    const current = id
+      ? (picker.models.find((m) => m.id === id && (!provider || m.provider === provider)) ?? { provider, id })
+      : undefined;
+    control = (
+      <div className="settings-model-picker">
+        <ModelPicker models={picker.models} current={current} disabled={false} placeholder={`기본값${defaultText}`} onPick={picker.onPick} />
+        {id !== undefined && (
+          <button type="button" className="small" onClick={() => onChange(undefined)}>
+            기본값
+          </button>
+        )}
+        <button type="button" className="small" onClick={() => setTyping(true)}>
+          직접 입력…
+        </button>
+      </div>
+    );
+  } else if (field.kind === "string" && choices && !typing) {
     const current = typeof value === "string" ? value : undefined;
     control = (
       <select

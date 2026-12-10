@@ -5841,3 +5841,25 @@ button.session-meta:focus-visible {
     gap: 2px;
   }
 }
+
+/* Pi 관리 설정의 defaultModel: 모델 선택기와 "기본값"·"직접 입력…" 단추 */
+.settings-model-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+/* 칸이 대화 상자 오른쪽에 있으므로 목록은 칸의 오른쪽 끝에 맞춰 왼쪽으로 펼친다 */
+.settings-model-picker {
+  position: relative;
+}
+.settings-model-picker .model-picker {
+  position: static;
+}
+.settings-model-picker .model-picker-popup {
+  left: auto;
+  right: 0;
+}
+.settings-field-control .model-picker-search {
+  width: calc(100% - 16px);
+}
