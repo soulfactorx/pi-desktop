@@ -757,6 +757,32 @@ code.copy {
 .composer-send {
   margin-left: auto;
 }
+/* 다음 입력 예측 (Pi Desktop NextPromptHint를 같이 쓴다. 스타일은 Pi Desktop styles.css에서 옮김) */
+.composer-box textarea.has-prediction::placeholder {
+  font-style: italic;
+  opacity: 0.75;
+}
+.next-prompt-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12px;
+}
+.next-prompt-hint button {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: var(--accent);
+  cursor: pointer;
+}
+.next-prompt-hint button.muted {
+  color: var(--muted);
+}
+.next-prompt-hint button:hover:not(:disabled) {
+  text-decoration: underline;
+}
 /* 첨부 같은 보조 버튼은 테두리 없이 */
 .tool-button {
   border-color: transparent;

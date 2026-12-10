@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { DutyView, InboxView } from "../../src/shared/api";
-import { costLabel, nextRunLabel, piSetupIssues, relativeTime, splitInbox, triggerLabel } from "../../src/renderer/mate-view";
+import type { ChatLine, DutyView, InboxView } from "../../src/shared/api";
+import { costLabel, mateNextPromptTranscript, nextRunLabel, piSetupIssues, relativeTime, splitInbox, triggerLabel } from "../../src/renderer/mate-view";
 
 const at = (d: number, h: number, mi = 0) => new Date(2026, 9, d, h, mi).getTime();
 
@@ -76,5 +76,28 @@ describe("piSetupIssues", () => {
     expect(piSetupIssues(ready, "anthropic/claude-haiku-5-5")).toEqual([]);
     expect(piSetupIssues(ready, "openai/gpt-x").map((i) => i.kind)).toEqual(["model"]);
     expect(piSetupIssues({ ...ready, gitBash: { found: false } }, "anthropic/claude-haiku-5-5").map((i) => i.kind)).toEqual(["git-bash"]);
+  });
+});
+
+describe("다음 입력 예측 요약 (mateNextPromptTranscript)", () => {
+  const now = 1_000_000;
+  const line = (id: string, role: "user" | "mate", text: string, extra: Partial<ChatLine> = {}): ChatLine => ({ id, at: now - 1000, role, text, ...extra });
+
+  it("새 대화 구분선 뒤의 대화를 User·Agent로, 알림은 뺀다", () => {
+    const lines = [
+      line("0", "user", "예전 대화"),
+      line("d", "mate", "새 대화", { kind: "divider" }),
+      line("1", "user", "오늘 할 일 정리해줘"),
+      line("n", "mate", "임무 시작", { kind: "notice" }),
+      line("2", "mate", "세 가지입니다.", { kind: "reply" }),
+    ];
+    expect(mateNextPromptTranscript(lines, now)).toBe("User: 오늘 할 일 정리해줘\n\nAgent: 세 가지입니다.");
+  });
+
+  it("마지막이 방금 온 답이 아니면 만들지 않는다", () => {
+    expect(mateNextPromptTranscript([line("1", "user", "q")], now)).toBeUndefined();
+    expect(mateNextPromptTranscript([line("1", "user", "q"), line("2", "mate", "허용할까요?", { kind: "question" })], now)).toBeUndefined();
+    expect(mateNextPromptTranscript([line("1", "user", "q"), line("2", "mate", "답", { at: now - 10 * 60_000 })], now)).toBeUndefined();
+    expect(mateNextPromptTranscript([line("2", "mate", "먼저 말 걸기")], now)).toBeUndefined();
   });
 });

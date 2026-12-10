@@ -3,7 +3,9 @@ import { MarkdownText } from "./MarkdownText";
 import type { ChatImage, ChatLine, InboxView, Overview } from "../shared/api";
 import type { Act } from "./App";
 import { InboxCard } from "./InboxPanel";
-import { costLabel, formatTokens, relativeTime } from "./mate-view";
+import { costLabel, formatTokens, mateNextPromptTranscript, relativeTime } from "./mate-view";
+import { useNextPromptEnabled, usePrediction } from "../../../desktop/src/renderer/next-prompt";
+import { fillPrediction, NextPromptHint, predictionKey } from "../../../desktop/src/renderer/NextPromptHint";
 import { canReadClipboard, enterHint, isSendKey, readBase64, readClipboardImages, transferFiles, useDraftImages, useSharedImages, isWebClient } from "./clipboard-images";
 import { ImagePasteBox } from "./ImagePasteBox";
 import { ChatNavigator } from "./ChatNavigator";
@@ -64,6 +66,19 @@ export function ChatView({ overview, now, act }: { overview: Overview; now: numb
   const log = useRef<HTMLDivElement>(null);
   const imageInput = useRef<HTMLInputElement>(null);
   const [pasteBox, setPasteBox] = useState(false);
+
+  // 다음 입력 예측: Mate가 답하고 나면 비어 있는 입력창에 흐린 글로 (기본 켬, 입력창 아래 "끄기"나 설정에서 바꾼다)
+  const [nextPromptOn, setNextPromptOn] = useNextPromptEnabled();
+  const [nextPrompt, dismissNextPrompt] = usePrediction({
+    request: (params) => window.mate.nextPrompt(params),
+    scope: "mate",
+    running: sending || Boolean(chat.busy),
+    build: () => mateNextPromptTranscript(chat.lines, Date.now()),
+    model: overview.config.model || undefined,
+    active: nextPromptOn,
+  });
+  const prediction = !sending && !chat.busy && !answerTo && text === "" && images.length === 0 && nextPrompt ? nextPrompt : undefined;
+  const acceptPrediction = () => prediction && fillPrediction(prediction, setText, inputRef, dismissNextPrompt);
 
   const answered = useMemo(() => {
     const map = new Map<string, string>();
@@ -268,10 +283,12 @@ export function ChatView({ overview, now, act }: { overview: Overview; now: numb
             ref={inputRef}
             value={text}
             rows={2}
-            placeholder={answerTo ? "답을 쓰세요" : enterHint("Mate에게 말하기 (Enter 보내기, Shift+Enter 줄바꿈, /로 명령)")}
+            placeholder={prediction ?? (answerTo ? "답을 쓰세요" : enterHint("Mate에게 말하기 (Enter 보내기, Shift+Enter 줄바꿈, /로 명령)"))}
+            className={prediction ? "has-prediction" : undefined}
             onChange={(e) => setText(e.target.value)}
             onPaste={onPaste}
             onKeyDown={(e) => {
+              if (predictionKey(e, prediction, acceptPrediction, dismissNextPrompt)) return;
               // PC는 Enter로 보내고, 휴대폰은 Enter가 줄바꿈이다 (보내기 버튼·Ctrl+Enter로 보낸다)
               if (isSendKey(e.nativeEvent)) {
                 e.preventDefault();
@@ -314,6 +331,9 @@ export function ChatView({ overview, now, act }: { overview: Overview; now: numb
                 기록 지우기
               </button>
             </div>
+            {prediction && (
+              <NextPromptHint onAccept={acceptPrediction} onOff={() => setNextPromptOn(false)} offTitle="다음 입력 예측을 끕니다 (설정에서 다시 켭니다)" />
+            )}
             <div className="composer-send">
               <button className="primary" disabled={(!text.trim() && images.length === 0) || sending} onClick={() => void send(text, answerTo?.id, true)}>
                 보내기

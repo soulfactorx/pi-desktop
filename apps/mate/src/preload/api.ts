@@ -71,6 +71,7 @@ export function createMateApi(ipcRenderer: IpcRenderer): MateApi {
     telegramUnpair: () => ipcRenderer.invoke(IpcChannels.telegramUnpair),
     telegramTest: () => ipcRenderer.invoke(IpcChannels.telegramTest),
     chatSend: (text, answerTo, images) => ipcRenderer.invoke(IpcChannels.chatSend, text, answerTo, images),
+    nextPrompt: (params) => ipcRenderer.invoke(IpcChannels.nextPrompt, params),
     onChanged: (listener) => {
       const handler = () => listener();
       ipcRenderer.on(IpcChannels.changed, handler);

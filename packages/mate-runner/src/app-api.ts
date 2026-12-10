@@ -17,6 +17,9 @@ import { emptySystemState, SYSTEM_TOPICS, SystemWatch } from "./system/watch";
 import { liveView } from "./live";
 import { execCommand } from "./watchers";
 import type { MatePaths } from "./paths";
+import type { NextPromptParams, NextPromptResult } from "@pi-desktop/host-protocol";
+import { predictNextPrompt } from "../../host-agent/src/next-prompt";
+import { locatePi } from "../../host-agent/src/pi-locator";
 import { piReadiness } from "./pi-readiness";
 import { loadRemoteState } from "./remote/telegram-remote";
 import { nextRunAt } from "./schedule";
@@ -286,6 +289,16 @@ export function mateAppApi(ctx: MateAppContext): MateAppApi {
 
     // Pi 준비 상태 (그 호스트의 Pi)
     piReadiness: () => piReadiness(),
+
+    /** 다음 입력 예측: 대화 요약으로 사용자가 다음에 칠 말을 한 줄로 (Pi를 도구 없이 한 번 돌린다, Host Agent와 같은 코드) */
+    nextPrompt: async (params: unknown): Promise<NextPromptResult> => {
+      const p = (params ?? {}) as Partial<NextPromptParams>;
+      if (typeof p.transcript !== "string" || !p.transcript.trim()) throw new Error("transcript가 필요합니다");
+      if (p.model !== undefined && typeof p.model !== "string") throw new Error("model은 글이어야 합니다");
+      const pi = await locatePi({ env: process.env }).catch(() => undefined);
+      if (!pi) return { text: "", error: "설치된 Pi를 찾지 못했습니다" };
+      return predictNextPrompt(pi, { transcript: p.transcript, ...(p.model ? { model: p.model } : {}) });
+    },
 
     // 휴대폰 연결 상태 (실행기가 쓰는 remote.json)
     remoteState: () => loadRemoteState(paths),
