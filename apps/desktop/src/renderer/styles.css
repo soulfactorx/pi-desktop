@@ -5914,10 +5914,39 @@ button.session-meta:focus-visible {
   gap: 8px;
 }
 .next-prompt-dialog-row {
-  display: flex;
-  align-items: center;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
   gap: 10px;
-  flex-wrap: wrap;
+}
+.next-prompt-dialog-row > span {
+  line-height: 30px;
+}
+/* 모델 목록은 창 안에 펼쳐 창이 그만큼 길어진다 (떠 있는 목록이 작은 창을 넘쳐 스크롤이 생기지 않게) */
+.next-prompt-dialog .next-prompt-model {
+  align-items: flex-start;
+}
+.next-prompt-dialog .model-picker {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.next-prompt-dialog .model-picker-button {
+  width: fit-content;
+  max-width: 100%;
+}
+.next-prompt-dialog .model-picker-popup {
+  position: static;
+  width: auto;
+  max-width: none;
+  margin-top: 6px;
+  box-shadow: none;
+}
+.next-prompt-dialog .model-picker-list {
+  max-height: max(120px, min(360px, calc(100vh - 370px)));
+}
+/* 목록을 펼친 동안은 안내를 숨겨 작은 창에서도 목록과 닫기가 한 화면에 들어오게 한다 */
+.next-prompt-dialog:has(.model-picker-popup) .next-prompt-dialog-note {
+  display: none;
 }
 .next-prompt-dialog-note {
   margin: 0;
