@@ -1,6 +1,6 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -168,6 +168,33 @@ describe("실행기 + 실제 Pi", () => {
     expect(isAlive(first.pid)).toBe(false);
     // stop은 pid 파일까지 지운다. 남기면 그 pid가 다른 프로세스에 재사용됐을 때 다음 start가 실행기를 띄우지 않는다
     expect(await readPid(paths)).toBeUndefined();
+  });
+
+  it("남은 pid 파일의 번호를 다른 프로그램이 쓰고 있어도 실행기를 띄우고, stop은 그 프로그램을 끝내지 않는다 (#271)", async () => {
+    // 재부팅 뒤 Windows가 지난 실행기의 번호를 다른 프로그램에 다시 준 상황
+    const other = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { stdio: "ignore" });
+    await new Promise((r) => other.once("spawn", r));
+    const leaveStalePid = async () => {
+      await writeFile(paths.pid, String(other.pid), "utf8");
+      const daysAgo = (Date.now() - 4 * 24 * 3600_000) / 1000;
+      await utimes(paths.pid, daysAgo, daysAgo);
+    };
+    try {
+      await leaveStalePid();
+      const first = await start();
+      expect(first.status).toBe("started");
+      expect(first.pid).not.toBe(other.pid);
+      expect(isAlive(first.pid)).toBe(true);
+      await stopRunner(first.pid);
+
+      // 실행기가 아닌 번호에는 stop이 신호를 보내지 않고 남은 pid 파일만 지운다
+      await leaveStalePid();
+      await execFileAsync(process.execPath, [RUNNER, "stop"], { env });
+      expect(isAlive(other.pid)).toBe(true);
+      expect(await readPid(paths)).toBeUndefined();
+    } finally {
+      other.kill();
+    }
   });
 
   it("act: 작업 공간에서 고친 것은 승인 대기로 올라가고, 적용해야 내 폴더에 들어온다", async () => {

@@ -4,7 +4,7 @@ import { mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { readInbox } from "@pi-desktop/mate-kit";
 import {
-  isAlive,
+  isRunner,
   loadConfig,
   loadInboxState,
   loadRemoteState,
@@ -571,7 +571,8 @@ export function createMateMain(ctx: MateMainContext): MateMain {
       const [pid, state, items, inboxState, lock] = await Promise.all([readPid(paths), loadState(paths), readInbox(paths.inbox).catch(() => []), loadInboxState(paths), readLock(paths)]);
       return {
         ...(lock ? { locked: true } : {}),
-        alive: isAlive(pid),
+        // 번호가 살아 있는 것만 보면 재부팅 뒤 같은 번호를 받은 다른 프로그램을 실행기로 안다 (#271)
+        alive: await isRunner(paths, pid),
         ...(state.heartbeatAt ? { heartbeatAt: state.heartbeatAt } : {}),
         ...(state.current ? { current: state.current.dutyId } : {}),
         // 실행기가 날짜를 넘긴 뒤 아직 돌지 않았으면 어제 수다

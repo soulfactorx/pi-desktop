@@ -5,6 +5,7 @@ export * from "./store";
 export { emptyTrash, listTrash, restoreTrash } from "./trash";
 export { changeReadyAt, isDue, nextRunAt, parseTime } from "./schedule";
 export { isAlive, readPid } from "./daemon";
+export { isRunner } from "./runner-alive";
 export { pollCommandError } from "./watchers";
 export { applyInboxChange, discardInboxChange } from "./inbox-change";
 export { applyInstall, describeInstall } from "./install";

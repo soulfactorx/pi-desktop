@@ -603,11 +603,14 @@ export async function readPid(paths: MatePaths): Promise<number | undefined> {
   return Number.isInteger(pid) && pid > 0 ? pid : undefined;
 }
 
-/** 다른 실행기가 살아 있으면 false. 아니면 자기 pid를 기록한다 */
-export async function acquirePid(paths: MatePaths): Promise<boolean> {
+/**
+ * 다른 실행기가 돌고 있으면 false. 아니면 자기 pid를 기록한다.
+ * running: 그 pid가 실행기인지. 살아 있는 것만 보면 재부팅 뒤 같은 번호를 받은 다른 프로그램을 실행기로 안다 (#271, runner-alive.ts)
+ */
+export async function acquirePid(paths: MatePaths, running: (pid: number) => Promise<boolean> = async (pid) => isAlive(pid)): Promise<boolean> {
   await mkdir(paths.runDir, { recursive: true });
   const existing = await readPid(paths);
-  if (existing && existing !== process.pid && isAlive(existing)) return false;
+  if (existing && existing !== process.pid && (await running(existing))) return false;
   await writeFile(paths.pid, String(process.pid), "utf8");
   // 동시에 둘이 떴다면 나중에 쓴 쪽만 남는다
   await new Promise((r) => setTimeout(r, 50));
@@ -620,6 +623,7 @@ export async function releasePid(paths: MatePaths): Promise<void> {
 
 /**
  * 실행기를 끝내고, 끝난 것을 확인하면 pid 파일을 지운다. 끝났으면 true.
+ * pid가 실행기인지는 부르는 쪽이 먼저 확인한다 (runner-alive.ts isRunner). 아니면 관계없는 프로그램을 끝낸다 (#271).
  * Windows의 kill은 강제 종료라 실행기가 releasePid를 못 하고 pid 파일이 남는다.
  * 남은 pid가 다른 프로세스에 재사용되면 다음 start·acquirePid가 그 프로세스를 실행기로 알고
  * 새 실행기를 띄우지 않는다 (start는 "started"라 답하지만 아무 실행기도 돌지 않음).
