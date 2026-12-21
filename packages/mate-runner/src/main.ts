@@ -20,6 +20,7 @@ import { runConnect } from "../../host-agent/src/connect";
 import { mateAppApi } from "./app-api";
 import { RunnerServer, socketEnv } from "./rpc-server";
 import { acquirePid, fileHash, isAlive, killRunner, log, readPid, releasePid, Runner, runDuty, type RunnerOptions } from "./daemon";
+import { clearStalePid, isRunner } from "./runner-alive";
 import type { PiLaunch } from "./executor";
 import { mateHome, matePaths } from "./paths";
 import { piReadiness } from "./pi-readiness";
@@ -51,12 +52,16 @@ async function waitFor(check: () => Promise<boolean>, ms: number): Promise<boole
 /** 실행기가 없으면 띄우고, 번들이 바뀌었고 도는 실행이 없으면 새 실행기로 바꾼다 (Host Agent의 데몬 교체와 같은 이유) */
 async function ensureStarted(): Promise<{ status: "running" | "started" | "failed"; pid: number | undefined; replaced?: boolean }> {
   const pid = await readPid(paths);
-  if (isAlive(pid)) {
+  if (await isRunner(paths, pid)) {
     const state = await loadState(paths);
     const build = await fileHash(script);
     if (state.build === build || state.current || state.running?.length) return { status: "running", pid, replaced: false };
     await log(paths, `runner replace pid=${pid} build=${state.build}→${build}`);
     await killRunner(paths, pid!);
+  } else if (pid !== undefined) {
+    // 실행기가 남긴 pid 파일 (PC를 끄면 지우지 못한다). 그 번호를 다른 프로그램이 쓰고 있어도 실행기가 아니다 (#271)
+    await log(paths, `stale pid file pid=${pid} (${isAlive(pid) ? "다른 프로세스가 쓰는 번호" : "끝난 프로세스"})`);
+    await clearStalePid(paths, pid);
   }
   await spawnDaemon(script, process.env);
   // pid 파일만이 아니라 새 실행기가 자기 빌드를 상태에 적을 때까지 기다린다. 그 전에 다시 start하면
@@ -85,7 +90,7 @@ async function connect(): Promise<void> {
 }
 
 async function daemon(): Promise<void> {
-  if (!(await acquirePid(paths))) return;
+  if (!(await acquirePid(paths, (pid) => isRunner(paths, pid)))) return;
   // 사내망 인증서: OS 저장소의 인증서를 실행기 자신의 요청(텔레그램)과 띄우는 Pi가 믿게 한다 (host-agent/system-ca.ts)
   try {
     exportSystemCa(process.env, tls, (pem) => {
@@ -142,7 +147,9 @@ async function daemon(): Promise<void> {
 
 async function stop(): Promise<void> {
   const pid = await readPid(paths);
-  if (isAlive(pid)) await killRunner(paths, pid!);
+  // 실행기가 아닌 번호면 끝내지 않는다. 재부팅 뒤 그 번호를 받은 관계없는 프로그램일 수 있다 (#271)
+  if (await isRunner(paths, pid)) await killRunner(paths, pid!);
+  else if (pid !== undefined) await clearStalePid(paths, pid);
   console.log(JSON.stringify({ status: "stopped", pid }));
 }
 
