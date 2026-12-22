@@ -97,7 +97,7 @@ export function applySessionLine(aggregate: SessionAggregate | undefined, line: 
         const args = (part.arguments ?? {}) as Record<string, unknown>;
         if (typeof part.name === "string" && /^[\w.:-]{1,64}$/.test(part.name)) next.tools = { ...next.tools, [part.name]: (next.tools?.[part.name] ?? 0) + 1 };
         if ((part.name === "write" || part.name === "edit") && typeof args.path === "string") {
-          const file = args.path.replace(/^@/, "").replace(/\\/g, "/");
+          const file = args.path.replace(/\\/g, "/");
           if (!next.editedFiles.includes(file) && next.editedFiles.length < mateTunables().num("activity.maxFiles")) next.editedFiles = [...next.editedFiles, file];
         } else if (part.name === "bash" && typeof args.command === "string") {
           const command = lastCommandLine(args.command);

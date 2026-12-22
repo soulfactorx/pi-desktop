@@ -20,6 +20,7 @@ import { ComposerGrip, useComposerSize } from "./composer-size";
 import {
   atQuery,
   fileMention,
+  filePicks,
   filterCommands,
   parseInput,
   pushHistory,
@@ -86,7 +87,7 @@ interface ComposerProps {
  * - ↑·↓로 이전에 보낸 입력 불러오기 (모든 탭·세션 공통)
  * - `/`로 시작하면 Pi 명령(프롬프트 템플릿, 스킬, 확장 명령) 자동완성
  * - 이미지는 붙여넣기(Ctrl+V)나 끌어 놓기로 첨부한다. 질문과 함께 보내고, 셸 명령에는 붙이지 않는다
- * - `@`를 치면 작업 폴더의 파일 자동완성. 고르면 `@경로`를 넣는다 (Pi TUI와 같이 경로만 넣고, 모델이 필요하면 읽는다)
+ * - `@`를 치면 작업 폴더의 파일 자동완성. 고르면 `@` 없이 경로를 넣는다 (Pi TUI와 같이 경로만 넣고, 모델이 필요하면 읽는다)
  */
 
 /** 자동완성 목록 한 줄 */
@@ -186,12 +187,12 @@ export function Composer(props: ComposerProps) {
       apply: () => setTextAndCaret(`/${command.name} `, command.name.length + 2),
     }));
   } else if (!dismissed && mode === "file" && at && files) {
-    suggestions = files.paths.map((path) => ({
+    suggestions = (files.query === at.query ? filePicks(at.query, files.paths) : files.paths).map((path) => ({
       key: path,
       label: path,
-      kind: path.endsWith("/") ? "폴더" : "파일",
+      kind: path === at.query && path.endsWith("/") ? "이 폴더 넣기" : path.endsWith("/") ? "폴더" : "파일",
       apply: () => {
-        const next = replaceRange(value, at.start, caret, fileMention(path));
+        const next = replaceRange(value, at.start, caret, fileMention(path, at.query));
         setTextAndCaret(next.text, next.caret);
       },
     }));
