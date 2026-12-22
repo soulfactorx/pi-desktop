@@ -1634,6 +1634,11 @@ body.resizing-columns iframe {
 :root:not([data-client="web"]) .history-row:focus-within .session-name {
   margin-right: 50px;
 }
+/* 보고 있는 세션의 기록 줄은 ✎까지 셋 */
+:root:not([data-client="web"]) .history-row.renamable:hover .session-name,
+:root:not([data-client="web"]) .history-row.renamable:focus-within .session-name {
+  margin-right: 74px;
+}
 
 /* 실행 중 세션 닫기 ✕ (줄에 마우스를 올리면 보인다) */
 .close-session-button {
@@ -4616,6 +4621,9 @@ details > summary.settings-section {
   }
   :root[data-client="web"] .history-row .session-item {
     padding-right: 68px;
+  }
+  :root[data-client="web"] .history-row.renamable .session-item {
+    padding-right: 100px;
   }
   :root[data-client="web"] .tree-fork {
     visibility: visible;

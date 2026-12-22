@@ -168,6 +168,12 @@ export function useSessionInfo(hostId: string, session: SessionSummary | undefin
     void loadModels();
   }, [hostId, sessionId, enabled, refresh, loadModels]);
 
+  // 분기·복제는 같은 세션(Pi 프로세스)이 새 파일로 옮겨 간다. 원래 세션의 이름이 남지 않게 다시 읽는다 (#273)
+  const sessionFile = session?.sessionFile;
+  useEffect(() => {
+    if (sessionFile && enabled) void refresh();
+  }, [sessionFile, enabled, refresh]);
+
   // 실행이 끝나는 등 상태가 바뀔 만한 이벤트가 오면 잠시 모았다가 다시 읽는다.
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
