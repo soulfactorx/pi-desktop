@@ -42,7 +42,7 @@ interface Props {
  * - 실행 중: 데몬이 가진 세션. 확장 다이얼로그가 답을 기다리면 "입력 필요" 표시
  * - 기록: Pi가 디스크에 저장한 세션 (데몬이 Pi SDK로 읽음). 이 폴더 / 전체 범위 전환
  * - 검색: 두 목록을 이름·첫 메시지·폴더·파일 경로로 거른다
- * - 이름 변경: 보고 있는 실행 중 세션의 ✎ (set_session_name)
+ * - 이름 변경: 보고 있는 실행 중 세션의 ✎ (set_session_name). 실행 중 줄과 기록 줄 어디서나
  * - 닫기: 실행 중 세션의 ✕. Pi를 끄고, 다시 쓰려면 기록에서 연다
  * - 삭제: 🗑. 세션 파일을 지운다 (확인을 받고, 데몬의 휴지통으로 옮겨 되살릴 수 있음)
  * - 아카이브: 기록의 📦. 파일은 그대로 두고 기록에서만 숨긴다. 기록 아래 "아카이브·휴지통"에서 되돌린다
@@ -50,7 +50,8 @@ interface Props {
 export function Sidebar(props: Props) {
   const { hostId, connected, sessions, current, disabled, onSelect, onOpenStored, onClose, onDelete, onArchive, onOpenBin, currentName, onRename, refreshKey, piMissing, onInstallPi } = props;
   const [query, setQuery] = useState("");
-  const [editing, setEditing] = useState<string | undefined>();
+  /** 이름을 바꾸는 중인 줄: 실행 중 목록의 줄이나 기록 목록의 줄 (둘 다 보고 있는 세션) */
+  const [editing, setEditing] = useState<{ where: "live" | "history"; value: string } | undefined>();
   const [scope, setScope] = useState<Scope>(() => {
     try {
       return localStorage.getItem(SCOPE_KEY) === "all" ? "all" : "folder";
@@ -142,7 +143,6 @@ export function Sidebar(props: Props) {
     .filter((s) => matchesQuery(query, [liveTitle(s), s.cwd, s.sessionFile]));
   const shownHistory = visibleHistory(history).filter((h) => matchesQuery(query, [h.name, h.firstMessage, h.cwd, h.path]));
 
-  const startRename = (s: SessionSummary) => setEditing(liveTitle(s));
   const commitRename = async (value: string) => {
     setEditing(undefined);
     const name = normalizeSessionName(value);
@@ -152,6 +152,44 @@ export function Sidebar(props: Props) {
     // Enter 는 form 제출로 처리한다: 휴대폰 한글 키보드는 조합 중 Enter 를 keydown 으로 주지 않는다
     if (!e.nativeEvent.isComposing && e.key === "Escape") setEditing(undefined);
   };
+  const renameForm = (key: string, value: string) => (
+    <div key={key} className="session-item current editing">
+      <form
+        className="rename-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const input = e.currentTarget.elements.namedItem("name");
+          if (input instanceof HTMLInputElement) void commitRename(input.value);
+        }}
+      >
+        <input
+          name="name"
+          className="rename-input"
+          defaultValue={value}
+          autoFocus
+          enterKeyHint="done"
+          onKeyUp={submitOnEnterUp}
+          aria-label="세션 이름"
+          onKeyDown={onRenameKey}
+          onBlur={(e) => void commitRename(e.currentTarget.value)}
+          onFocus={(e) => e.currentTarget.select()}
+        />
+      </form>
+      <span className="session-meta-line">Enter 저장 · Esc 취소</span>
+    </div>
+  );
+  const renameButton = (onClick: () => void) => (
+    <button
+      type="button"
+      className="rename-button"
+      disabled={disabled}
+      onClick={onClick}
+      title="세션 이름 바꾸기 (기록과 터미널 pi의 /resume에도 보입니다)"
+      aria-label="세션 이름 바꾸기"
+    >
+      ✎
+    </button>
+  );
 
   return (
     <aside className="sidebar">
@@ -174,34 +212,7 @@ export function Sidebar(props: Props) {
         {ordered.map((s) => {
           const isCurrent = s.sessionId === current?.sessionId;
           const canRename = isCurrent && s.state === "running" && onRename !== undefined;
-          if (isCurrent && editing !== undefined) {
-            return (
-              <div key={s.sessionId} className="session-item current editing">
-                <form
-                  className="rename-form"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const input = e.currentTarget.elements.namedItem("name");
-                    if (input instanceof HTMLInputElement) void commitRename(input.value);
-                  }}
-                >
-                  <input
-                    name="name"
-                    className="rename-input"
-                    defaultValue={editing}
-                    autoFocus
-                    enterKeyHint="done"
-                    onKeyUp={submitOnEnterUp}
-                    aria-label="세션 이름"
-                    onKeyDown={onRenameKey}
-                    onBlur={(e) => void commitRename(e.currentTarget.value)}
-                    onFocus={(e) => e.currentTarget.select()}
-                  />
-                </form>
-                <span className="session-meta-line">Enter 저장 · Esc 취소</span>
-              </div>
-            );
-          }
+          if (isCurrent && editing?.where === "live") return renameForm(s.sessionId, editing.value);
           return (
             <div key={s.sessionId} className="session-row">
               <button
@@ -219,18 +230,7 @@ export function Sidebar(props: Props) {
                 </span>
                 {s.pendingUi > 0 && <span className="needs-input">입력 필요</span>}
               </button>
-              {canRename && (
-                <button
-                  type="button"
-                  className="rename-button"
-                  disabled={disabled}
-                  onClick={() => startRename(s)}
-                  title="세션 이름 바꾸기 (기록과 터미널 pi의 /resume에도 보입니다)"
-                  aria-label="세션 이름 바꾸기"
-                >
-                  ✎
-                </button>
-              )}
+              {canRename && renameButton(() => setEditing({ where: "live", value: liveTitle(s) }))}
               {s.sessionFile && (
                 <button
                   type="button"
@@ -304,8 +304,11 @@ export function Sidebar(props: Props) {
         {shownHistory.map((h) => {
           const open = liveFiles.has(h.path);
           const title = h.name ?? (h.firstMessage || "(빈 세션)");
+          // 보고 있는 세션은 기록 줄에서도 이름을 바꾼다. 분기한 새 세션은 기록에 새 줄로 나타나 거기서 찾게 된다 (#273)
+          const canRename = open && h.path === current?.sessionFile && onRename !== undefined;
+          if (canRename && editing?.where === "history") return renameForm(h.path, editing.value);
           return (
-            <div key={h.path} className="session-row history-row">
+            <div key={h.path} className={`session-row history-row${canRename ? " renamable" : ""}`}>
               <button
                 type="button"
                 className={`session-item${h.path === current?.sessionFile ? " current" : ""}`}
@@ -322,6 +325,7 @@ export function Sidebar(props: Props) {
                   {h.cwdMissing && <span className="session-missing"> · 폴더 없음</span>}
                 </span>
               </button>
+              {canRename && renameButton(() => setEditing({ where: "history", value: title }))}
               <button
                 type="button"
                 className="archive-session-button"
