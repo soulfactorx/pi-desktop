@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, rm, rmdir, symlink, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { writeScopeError } from "../src/write-scope";
 
@@ -48,5 +49,33 @@ describe("writeScopeError", () => {
       return; // 링크를 만들 수 없는 환경
     }
     expect(writeScopeError("escape/x.ts", root, root)).toMatch(/링크/);
+  });
+
+  it("file:// 주소는 푼 경로로 검사한다", () => {
+    expect(writeScopeError(pathToFileURL(join(outside, "x.ts")).href, root, root)).toMatch(/밖/);
+    expect(writeScopeError(`@${pathToFileURL(join(outside, "x.ts")).href}`, root, root)).toMatch(/밖/);
+    expect(writeScopeError(pathToFileURL(join(root, ".git", "config")).href, root, root)).toMatch(/\.git/);
+    expect(writeScopeError(pathToFileURL(join(root, "src", "a.ts")).href, root, root)).toBeUndefined();
+    expect(writeScopeError("file:///%zz", root, root)).toMatch(/file:/);
+  });
+
+  it("이름이 @로 시작하는 링크로도 밖에 쓸 수 없고, 보통의 @폴더에는 쓸 수 있다", async () => {
+    expect(writeScopeError("@types/global.d.ts", root, root)).toBeUndefined();
+    const link = join(root, "@ln");
+    try {
+      await symlink(outside, link, process.platform === "win32" ? "junction" : "dir");
+    } catch {
+      return; // 링크를 만들 수 없는 환경
+    }
+    try {
+      expect(writeScopeError("@ln/x.ts", root, root)).toMatch(/링크/);
+    } finally {
+      await unlink(link).catch(() => rmdir(link));
+    }
+  });
+
+  it.skipIf(process.platform === "win32")("밖을 가리키는 끊어진 링크로도 쓸 수 없다", async () => {
+    await symlink(join(outside, "not-yet.ts"), join(root, "dangling.ts"));
+    expect(writeScopeError("dangling.ts", root, root)).toMatch(/링크/);
   });
 });
