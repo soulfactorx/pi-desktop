@@ -49,6 +49,14 @@ function providersOf(data: Json): Record<string, Json> {
   return providers && typeof providers === "object" && !Array.isArray(providers) ? (providers as Record<string, Json>) : {};
 }
 
+/**
+ * 채팅 모델 항목인지. Pi 1.11.0부터 판정(`"type": "classifier"`)·이미지(`"image"`) 모델도 적을 수 있고,
+ * 채팅 모델과 ID가 같을 수 있다. 폼과 모델 하나 복사는 채팅 모델만 다루고, 나머지 항목은 그대로 둔다.
+ */
+function isChatModel(raw: Json): boolean {
+  return raw.type === undefined || raw.type === "chat";
+}
+
 function modelView(raw: Json): CustomModelForm {
   const view: CustomModelForm = { id: String(raw.id ?? "") };
   if (typeof raw.name === "string") view.name = raw.name;
@@ -69,11 +77,16 @@ export async function readModelsFile(agentDir: string): Promise<ModelsFileView> 
     return { path, exists: true, providers: [], error: error instanceof Error ? error.message : String(error) };
   }
   const providers = Object.entries(providersOf(file.data)).map(([id, raw]): CustomProviderView => {
+    const models = Array.isArray(raw.models) ? (raw.models as Json[]) : [];
+    const others = models.filter((m) => !isChatModel(m)).length;
     const view: CustomProviderView = {
       id,
       apiKey: apiKeyView(raw.apiKey),
-      models: Array.isArray(raw.models) ? (raw.models as Json[]).map(modelView) : [],
-      extraFields: Object.keys(raw).filter((k) => !["name", "baseUrl", "api", "apiKey", "models"].includes(k)),
+      models: models.filter(isChatModel).map(modelView),
+      extraFields: [
+        ...Object.keys(raw).filter((k) => !["name", "baseUrl", "api", "apiKey", "models"].includes(k)),
+        ...(others > 0 ? [`판정·이미지 모델 ${others}개`] : []),
+      ],
     };
     if (typeof raw.name === "string") view.name = raw.name;
     if (typeof raw.baseUrl === "string") view.baseUrl = raw.baseUrl;
@@ -109,10 +122,12 @@ export function mergeProvider(original: Json | undefined, form: CustomProviderFo
   setOrDelete(provider, "api", form.api.trim());
   // apiKey: undefined면 기존 값 유지, 빈 문자열이면 지움, 그 밖에는 새 값
   if (form.apiKey !== undefined) setOrDelete(provider, "apiKey", form.apiKey.trim());
-  const originals = new Map(
-    (Array.isArray(provider.models) ? (provider.models as Json[]) : []).map((m) => [String(m.id), m] as const),
-  );
-  provider.models = form.models.filter((m) => m.id.trim()).map((m) => mergeModel(originals.get(m.id.trim()), { ...m, id: m.id.trim() }));
+  const existing = Array.isArray(provider.models) ? (provider.models as Json[]) : [];
+  const originals = new Map(existing.filter(isChatModel).map((m) => [String(m.id), m] as const));
+  provider.models = [
+    ...form.models.filter((m) => m.id.trim()).map((m) => mergeModel(originals.get(m.id.trim()), { ...m, id: m.id.trim() })),
+    ...existing.filter((m) => !isChatModel(m)),
+  ];
   return provider;
 }
 
@@ -268,7 +283,7 @@ export async function exportModel(agentDir: string, providerId: string, modelId:
   const provider = providersOf(data)[providerId];
   if (!provider) throw new Error(`models.json에 없는 프로바이더입니다: ${providerId}`);
   const models = Array.isArray(provider.models) ? (provider.models as Json[]) : [];
-  const original = models.find((m) => m.id === modelId);
+  const original = models.find((m) => m.id === modelId && isChatModel(m));
   if (!original) throw new Error(`${providerId}에 없는 모델입니다: ${modelId}`);
   const model = JSON.parse(JSON.stringify(original)) as Json;
   const dropped: string[] = [];
@@ -290,7 +305,7 @@ export async function importModel(agentDir: string, providerId: string, model: J
   const provider = providers[providerId];
   if (!provider) throw new Error(`대상 models.json에 ${providerId} 프로바이더가 없습니다. 프로바이더째 옮기세요`);
   const models = Array.isArray(provider.models) ? [...(provider.models as Json[])] : [];
-  const index = models.findIndex((m) => m.id === model.id);
+  const index = models.findIndex((m) => m.id === model.id && (m.type ?? "chat") === (model.type ?? "chat"));
   const next: Json = { ...model };
   if (index >= 0) {
     if (!replace) throw new Error(`이미 있는 모델입니다: ${providerId}/${String(model.id)}`);

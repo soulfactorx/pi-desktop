@@ -1,11 +1,11 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { Methods, type ModelsFileView, type ModelsProbeResult } from "@pi-desktop/host-protocol";
-import { apiKeyView, mergeProvider, probeEndpoint, readModelsFile, removeProvider, saveProvider } from "../src/models-store";
+import { apiKeyView, exportModel, importModel, mergeProvider, probeEndpoint, readModelsFile, removeProvider, saveProvider } from "../src/models-store";
 import { isolatedEnv, TestClient } from "./helpers/agent-client";
 
 const tempAgent = () => mkdtempSync(join(tmpdir(), "pi-models-store-"));
@@ -18,6 +18,30 @@ describe("apiKeyView", () => {
     expect(apiKeyView("!pass show x")).toEqual({ kind: "command", value: "!pass show x" });
     expect(apiKeyView("sk-secret")).toEqual({ kind: "literal" });
     expect(apiKeyView(undefined)).toEqual({ kind: "none" });
+  });
+});
+
+describe("판정·이미지 모델 (Pi 1.11.0)", () => {
+  const classifier = { type: "classifier", id: "gemma4", api: "typesafe-system-one", contextWindow: 32768 };
+  const provider = { baseUrl: "http://x", api: "openai-completions", models: [{ id: "gemma4", cost: { input: 1 } }, classifier] };
+
+  it("폼에는 채팅 모델만 보이고, 저장해도 ID가 같은 판정 모델과 섞이지 않는다", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "models-type-"));
+    try {
+      writeFileSync(join(dir, "models.json"), JSON.stringify({ providers: { home: provider } }));
+      const view = (await readModelsFile(dir)).providers[0]!;
+      expect(view.models).toEqual([{ id: "gemma4" }]);
+      expect(view.extraFields).toEqual(["판정·이미지 모델 1개"]);
+      const merged = mergeProvider(provider, { id: "home", baseUrl: "http://x", api: "openai-completions", models: view.models });
+      expect(merged.models).toEqual([{ id: "gemma4", cost: { input: 1 } }, classifier]);
+
+      expect((await exportModel(dir, "home", "gemma4")).model).toEqual({ id: "gemma4", cost: { input: 1 } });
+      await importModel(dir, "home", { id: "gemma4", name: "새 이름" }, true);
+      const saved = JSON.parse(readFileSync(join(dir, "models.json"), "utf8")) as { providers: { home: { models: unknown[] } } };
+      expect(saved.providers.home.models).toEqual([{ id: "gemma4", name: "새 이름" }, classifier]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
