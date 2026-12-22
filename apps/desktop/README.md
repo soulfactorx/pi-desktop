@@ -374,7 +374,7 @@ npm test -w @pi-desktop/host-protocol -w @pi-desktop/host-agent -w @pi-desktop/d
 - `/`: 명령 자동완성 (`Tab`·`Enter`로 채우기, `Esc`로 닫기)
   - Pi가 알려 주는 프롬프트 템플릿, 스킬, 확장 명령
   - 터미널 pi의 기본 명령: `/model`, `/thinking`, `/compact`, `/new`, `/resume`, `/name`, `/session`, `/tree`, `/fork`, `/clone`, `/copy`, `/export`, `/reload`, `/settings`, `/login`, `/logout` 등. Pi RPC는 이것들을 알려 주지 않아 앱이 같은 기능(모델 선택, 트리, Pi 관리 등)으로 처리합니다. 앱에 없는 명령(`/share` 등)은 안내만 합니다.
-- `@`: 작업 폴더의 파일·폴더 찾아 넣기. git 저장소면 `.gitignore`를 따릅니다. 폴더를 고르면 안으로 이어서 고를 수 있습니다. 경로만 넣고, 모델이 필요하면 직접 읽습니다(터미널 pi와 같음).
+- `@`: 작업 폴더의 파일·폴더 찾아 넣기. git 저장소면 `.gitignore`를 따릅니다. 폴더를 고르면 안으로 이어서 고를 수 있고, 맨 위의 "이 폴더 넣기"로 폴더 자체를 넣습니다. `@` 없이 경로만 넣고, 모델이 필요하면 직접 읽습니다(터미널 pi와 같음).
 - 이미지: 입력창에 붙여넣거나(`Ctrl+V`) 끌어 놓으면 질문과 함께 보냅니다 (PNG·JPEG·GIF·WebP). 지금 모델이 이미지를 받지 않으면 안내가 나옵니다.
 - `!명령`: 셸 명령을 실행하고 결과를 다음 질문의 컨텍스트에 넣습니다. `!!명령`은 컨텍스트에 넣지 않습니다. 실행 중인 명령은 카드의 "멈춤"으로 멈춥니다.
 - Windows에서는 bash 명령(모델의 bash 툴, `!명령`) 앞에 `chcp.com 65001`을 붙여 기본 명령(findstr·tasklist 등)의 출력이 깨지지 않게 합니다. 이때 Windows 기본 명령의 안내 문구는 영어로 나옵니다. Pi 설정 `shellCommandPrefix`를 직접 정했으면 붙이지 않습니다.

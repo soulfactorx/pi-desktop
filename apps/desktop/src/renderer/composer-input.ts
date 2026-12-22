@@ -88,10 +88,19 @@ export function atQuery(text: string, caret: number): { start: number; query: st
   return { start: before.length - token.length - 1, query: token.replace(/^"/, "") };
 }
 
-/** 파일 피커에서 고른 경로를 넣을 글. 공백이 있으면 따옴표로 감싼다. 폴더(끝이 "/")면 이어서 고를 수 있게 공백을 붙이지 않는다 */
-export function fileMention(path: string): string {
+/**
+ * 파일 피커에서 고른 경로를 넣을 글. 공백이 있으면 따옴표로 감싼다.
+ * `@`는 넣지 않는다: Pi 1.11.0부터 파일 툴이 앞의 `@`를 떼지 않아, 모델이 `@경로`를 그대로 쓰면 파일을 못 찾는다.
+ * 폴더(끝이 "/")를 처음 고르면 안에서 이어 고를 수 있게 `@폴더/`로 두고, 한 번 더 고르면(검색어와 같으면) 경로로 넣는다.
+ */
+export function fileMention(path: string, query = ""): string {
   const quoted = /\s/.test(path) ? `"${path}"` : path;
-  return path.endsWith("/") ? `@${quoted}`.replace(/"$/, "") : `@${quoted} `;
+  return path.endsWith("/") && path !== query ? `@${quoted}`.replace(/"$/, "") : `${quoted} `;
+}
+
+/** 파일 피커에 보일 경로. 폴더 안을 고르는 중이면 그 폴더 자체를 맨 앞에 둔다 */
+export function filePicks(query: string, paths: string[]): string[] {
+  return query.endsWith("/") && paths.length > 0 ? [query, ...paths.filter((path) => path !== query)] : paths;
 }
 
 /** text의 [start, end)를 insert로 바꾸고 새 커서 위치를 돌려준다 */
