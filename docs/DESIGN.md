@@ -901,7 +901,7 @@ xterm.js와 `pty.*`를 쓴다. 쓰임새는 대화형 설치기, OAuth 로그인
 ## 5. 상세 설계 포인트
 
 ### 5.1 PiLocator (Host Agent 내부)
-1. 탐색 순서: 사용자 지정 경로 → 관리형 설치 경로 → `npm root -g`/`@earendil-works/pi-coding-agent` → PATH의 `pi` → 구 패키지 `@mariozechner/pi-coding-agent`(감지되면 이전 안내)
+1. 탐색 순서: 사용자 지정 경로 → 관리형 설치 경로 → (Windows) PATH의 `pi.cmd` 옆 `node_modules` → `npm root -g`/`@earendil-works/pi-coding-agent` → PATH의 `pi` → 구 패키지 `@mariozechner/pi-coding-agent`(감지되면 이전 안내)
 2. 실행은 `node <pkg>/dist/bundle/cli.js --mode rpc`로 한다. Windows `.cmd` shim 문제를 피하기 위해서다.
 3. SDK는 `import(pathToFileURL(<pkg>/dist/index.js))`로 동적 로드한다.
 

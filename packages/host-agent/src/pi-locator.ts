@@ -182,7 +182,25 @@ async function fromPackageDir(packageDir: string, source: PiLocation["source"]):
   return { cliPath, packageDir, version: String(pkg.version ?? "unknown"), source };
 }
 
+/**
+ * Windows에서 PATH의 `pi.cmd`로 npm 전역 위치를 알아낸다. npm은 전역 명령을 `<prefix>`에, 패키지를 `<prefix>\\node_modules`에 둔다.
+ * `npm root -g`는 cmd와 node를 띄우므로, 프로세스를 띄울 때마다 검사하는 보안 프로그램이 있으면 몇 초씩 걸린다.
+ * 터미널에서 도는 바로 그 Pi를 고른다. PATH에서 처음 만난 pi.cmd 옆에 Pi 패키지가 없으면(Volta 등) npm에 묻는다.
+ */
+export async function npmRootFromPath(path: string | undefined, platform: NodeJS.Platform = process.platform): Promise<string | undefined> {
+  if (platform !== "win32") return undefined;
+  for (const part of (path ?? "").split(";")) {
+    const dir = part.trim().replace(/^"|"$/g, "");
+    if (!dir || !(await exists(join(dir, "pi.cmd")))) continue;
+    const root = join(dir, "node_modules");
+    return (await exists(join(root, ...PI_PACKAGE_NAME.split("/"), "package.json"))) ? root : undefined;
+  }
+  return undefined;
+}
+
 async function npmGlobalRoot(): Promise<string | undefined> {
+  const quick = await npmRootFromPath(process.env.PATH);
+  if (quick) return quick;
   try {
     // Windows에서 npm은 npm.cmd라 셸을 거쳐야 실행된다.
     const { stdout } = await execFileAsync("npm", ["root", "-g"], {
