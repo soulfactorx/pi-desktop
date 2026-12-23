@@ -48,41 +48,30 @@ jobs:
     name: 빌드 (${{ matrix.app }}, ${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
-    env:
-      # Pi Desktop은 늘, Agent·Mate(징검다리)는 v0.7.0에서만 만든다 (위 설명)
-      BUILD_APP: ${{ matrix.app == 'desktop' || (github.ref_type == 'tag' && github.ref_name == 'v0.7.0') || inputs.version == 'v0.7.0' || (inputs.version == '' && inputs.bridge) }}
     strategy:
       fail-fast: true
       matrix:
-        app: [desktop, agent, mate]
+        # Pi Desktop은 늘, Agent·Mate(징검다리)는 v0.7.0에서만 만든다 (위 설명).
+        # 만들 것이 없는 작업은 아예 띄우지 않는다: 빈 작업이 macOS 러너를 못 받아 릴리스 전체가 막힌 적이 있다 (v0.7.74)
+        app: ${{ fromJSON(((github.ref_type == 'tag' && github.ref_name == 'v0.7.0') || inputs.version == 'v0.7.0' || (inputs.version == '' && inputs.bridge)) && '["desktop","agent","mate"]' || '["desktop"]') }}
         os: [windows-latest, macos-latest, ubuntu-latest]
-        include:
-          # 앱마다 자동 업데이트 정보 파일 이름 (electron-builder.yml의 publish)
-          - app: desktop
-            updateFiles: latest*.yml
-          - app: agent
-            updateFiles: agent*.yml
-          - app: mate
-            updateFiles: mate*.yml
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
-        if: env.BUILD_APP == 'true'
         with:
           node-version: 24
           cache: npm
 
       - name: 의존성 설치
-        if: env.BUILD_APP == 'true'
         run: npm ci
 
       - name: agent-kit 테스트
-        if: env.BUILD_APP == 'true' && matrix.app == 'desktop'
+        if: matrix.app == 'desktop'
         run: npm test -w @pi-desktop/agent-kit
 
       - name: 앱 버전을 태그에 맞추기
-        if: env.BUILD_APP == 'true' && env.RELEASE_TAG != ''
+        if: env.RELEASE_TAG != ''
         shell: bash
         run: |
           [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$ ]] || { echo "버전은 v1.2.3 모양이어야 합니다: $RELEASE_TAG"; exit 1; }
@@ -91,12 +80,11 @@ jobs:
           npm version "${RELEASE_TAG#v}" --no-git-tag-version --allow-same-version -w @pi-desktop/host-agent
 
       - name: 설치 파일 만들기
-        if: env.BUILD_APP == 'true'
         run: npm run dist -w "@pi-desktop/${{ matrix.app }}"
 
       # macOS: 앱 묶음 전체의 서명(ad-hoc)이 맞는지 본다. 서명이 깨지면 내려받은 앱이 열리지 않는다
       - name: macOS 서명 확인
-        if: env.BUILD_APP == 'true' && matrix.app == 'desktop' && runner.os == 'macOS'
+        if: matrix.app == 'desktop' && runner.os == 'macOS'
         shell: bash
         run: |
           for app in apps/desktop/release/mac*/*.app; do
@@ -105,8 +93,8 @@ jobs:
             codesign -dv "$app" 2>&1 | grep -E "Signature|Identifier|flags"
           done
 
+      # 자동 업데이트 정보 파일(*.yml)은 앱마다 이름이 다르다: latest·agent·mate (electron-builder.yml의 publish)
       - name: 결과물 넘기기
-        if: env.BUILD_APP == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.app }}-${{ matrix.os }}
@@ -118,7 +106,7 @@ jobs:
             apps/${{ matrix.app }}/release/*.AppImage
             apps/${{ matrix.app }}/release/*.deb
             apps/${{ matrix.app }}/release/*.blockmap
-            apps/${{ matrix.app }}/release/${{ matrix.updateFiles }}
+            apps/${{ matrix.app }}/release/${{ matrix.app == 'desktop' && 'latest' || matrix.app }}*.yml
 
   web:
     name: 웹(pi-web) 묶음
