@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { PiLocation, PlaygroundRunResult } from "@pi-desktop/host-protocol";
+import { sdkEntry } from "./pi-sdk";
 import { daemonTunables } from "./tunables";
 
 /**
@@ -21,7 +22,7 @@ import { daemonTunables } from "./tunables";
 
 /** 사용자 스크립트 앞에 붙이는 줄: 설치된 Pi의 SDK를 pi로 불러온다 */
 export function playgroundSource(pi: PiLocation, code: string): string {
-  const sdk = pathToFileURL(join(pi.packageDir, "dist", "index.js")).href;
+  const sdk = pathToFileURL(sdkEntry(pi.packageDir)).href;
   return `const pi = await import(${JSON.stringify(sdk)});\n${code}\n`;
 }
 

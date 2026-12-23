@@ -1,4 +1,4 @@
-import { createReadStream } from "node:fs";
+import { createReadStream, existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -46,12 +46,34 @@ interface PiSdk {
 
 const loaded = new Map<string, Promise<PiSdk>>();
 
-/** Pi 패키지 디렉터리의 SDK 진입점(dist/index.js)을 불러온다. 같은 설치본은 한 번만 불러온다. */
+/**
+ * SDK 진입점. 한데 묶인 `dist/bundle/index.js`가 있으면 그것을 쓴다 (내보내는 것은 `dist/index.js`와 같다).
+ * `dist/index.js`는 파일 1,600여 개를 읽어, 파일마다 검사하는 보안 프로그램이 있는 PC에서 처음에 15초까지 걸렸다 (묶음은 25개, 1초).
+ */
+export function sdkEntry(packageDir: string): string {
+  const bundled = join(packageDir, "dist", "bundle", "index.js");
+  return existsSync(bundled) ? bundled : plainEntry(packageDir);
+}
+
+const plainEntry = (packageDir: string) => join(packageDir, "dist", "index.js");
+
+/** 묶음을 읽지 못하면(파일이 빠지거나 막힘) 묶지 않은 것으로 다시 해 본다 */
+async function importSdk(packageDir: string): Promise<PiSdk> {
+  const entry = sdkEntry(packageDir);
+  const plain = plainEntry(packageDir);
+  try {
+    return (await import(pathToFileURL(entry).href)) as PiSdk;
+  } catch (error) {
+    if (entry === plain) throw error;
+    return (await import(pathToFileURL(plain).href)) as PiSdk;
+  }
+}
+
+/** 설치된 Pi의 SDK를 불러온다. 같은 설치본은 한 번만 불러온다. */
 export function loadPiSdk(pi: PiLocation): Promise<PiSdk> {
   let sdk = loaded.get(pi.packageDir);
   if (!sdk) {
-    const entry = pathToFileURL(join(pi.packageDir, "dist", "index.js")).href;
-    sdk = (import(entry) as Promise<PiSdk>).catch((error: unknown) => {
+    sdk = importSdk(pi.packageDir).catch((error: unknown) => {
       loaded.delete(pi.packageDir);
       const message = error instanceof Error ? error.message : String(error);
       // 설치본에서 파일이 빠진 경우 (백신이 설치 중 파일을 막거나, 설치가 중간에 끊김). CLI 번들은 돌아도 SDK는 못 읽는다
