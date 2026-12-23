@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { ErrorCodes } from "@pi-desktop/host-protocol";
-import { locatePi, memoizeLookup, PI_PACKAGE_NAME } from "../src/pi-locator";
+import { locatePi, memoizeLookup, npmRootFromPath, PI_PACKAGE_NAME } from "../src/pi-locator";
 
 /** 가짜 Pi 패키지 디렉터리를 만든다. */
 async function fakePi(root: string, version: string): Promise<{ packageDir: string; cliPath: string }> {
@@ -61,6 +61,27 @@ describe("locatePi", () => {
       code: ErrorCodes.PiNotFound,
       data: { tried: [join(root, "missing.js"), join(emptyHome, ".pi", "agent", "install")] },
     });
+  });
+});
+
+describe("npmRootFromPath (npm을 띄우지 않고 전역 위치 알기)", () => {
+  it("Windows에서 PATH의 pi.cmd 옆 node_modules를 준다", async () => {
+    const prefix = await mkdtemp(join(tmpdir(), "pi-prefix-"));
+    const empty = await mkdtemp(join(tmpdir(), "pi-empty-"));
+    await fakePi(prefix, "1.11.0");
+    expect(await npmRootFromPath(`${empty};${prefix}`, "win32")).toBeUndefined(); // pi.cmd가 없다
+    await writeFile(join(prefix, "pi.cmd"), "");
+    expect(await npmRootFromPath(`${empty};"${prefix}"`, "win32")).toBe(join(prefix, "node_modules"));
+    expect(await npmRootFromPath(prefix, "linux")).toBeUndefined();
+  });
+
+  it("처음 만난 pi.cmd 옆에 패키지가 없으면 다른 Pi를 고르지 않고 npm에 맡긴다", async () => {
+    const shim = await mkdtemp(join(tmpdir(), "pi-shim-"));
+    const prefix = await mkdtemp(join(tmpdir(), "pi-prefix-"));
+    await fakePi(prefix, "1.11.0");
+    await writeFile(join(shim, "pi.cmd"), "");
+    await writeFile(join(prefix, "pi.cmd"), "");
+    expect(await npmRootFromPath(`${shim};${prefix}`, "win32")).toBeUndefined();
   });
 });
 

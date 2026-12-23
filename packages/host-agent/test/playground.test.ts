@@ -12,7 +12,7 @@ const pi = { packageDir: PI_PACKAGE_DIR, cliPath: join(PI_PACKAGE_DIR, "dist", "
 describe("playgroundSource", () => {
   it("맨 앞에 설치된 Pi SDK를 pi로 불러오는 줄을 붙인다", () => {
     const source = playgroundSource(pi, "console.log(1);");
-    expect(source.split("\n")[0]).toMatch(/^const pi = await import\("file:\/\/.*dist\/index\.js"\);$/);
+    expect(source.split("\n")[0]).toMatch(/^const pi = await import\("file:\/\/.*dist\/bundle\/index\.js"\);$/);
     expect(source).toContain("console.log(1);");
   });
 });
