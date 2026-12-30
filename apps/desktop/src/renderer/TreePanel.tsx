@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import type { SessionSummary } from "@pi-desktop/host-protocol/messages";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { SessionPruneRemove, SessionSummary } from "@pi-desktop/host-protocol/messages";
 import { countLines, filterRows, groupRows, isGroup, layoutTree, type TreeItem, type TreeNode, type TreeRow, type TreeView } from "./session-tree";
 import { type FlatTreeNode, unflattenTree } from "../shared/tree-flat";
 
@@ -17,7 +17,11 @@ interface Props {
   disabled: boolean;
   onFork: (entryId: string) => void;
   /** 같은 세션 안에서 이 위치로 옮긴다 (요약 방법은 부모가 묻는다) */
-  onNavigate: (entryId: string, text: string) => void;
+  onNavigate: (row: TreeRow) => void;
+  /** 대화의 일부를 지운다 (확인은 부모가 묻는다) */
+  onPrune: (remove: SessionPruneRemove, row?: TreeRow) => void;
+  /** 대화 화면에서 고른 질문 (보낸 시각). seq가 바뀌면 그 줄을 고른다 */
+  focus?: { at: number; seq: number };
   /** 바뀌면 다시 읽는다 (옮긴 뒤) */
   version: number;
   onClone: () => void;
@@ -63,7 +67,7 @@ function helpSeen(): boolean {
  * 줄을 누르면 아래에 그 줄로 할 수 있는 일(되돌아가 다시 묻기, 새 세션으로 갈라내기)과 무엇이 일어나는지를 보여준다.
  * 질문 바로가기(대화 칸의 ☰)는 화면 스크롤만 하고, 이 패널은 대화의 위치 자체를 옮긴다.
  */
-export function TreePanel({ hostId, session, disabled, onFork, onNavigate, version, onClose, onClone }: Props) {
+export function TreePanel({ hostId, session, disabled, onFork, onNavigate, onPrune, focus, version, onClose, onClone }: Props) {
   const [rows, setRows] = useState<TreeRow[]>([]);
   const [lines, setLines] = useState(1);
   // 펼친 묶음 (첫 줄 id)
@@ -112,6 +116,19 @@ export function TreePanel({ hostId, session, disabled, onFork, onNavigate, versi
       if (timer) clearTimeout(timer);
     };
   }, [hostId, session.sessionId, load]);
+
+  // 대화 화면의 질문에서 열었으면 그 줄을 고르고 보이는 곳으로 옮긴다 (트리를 아직 읽지 못했으면 읽은 뒤에)
+  const handledFocus = useRef(0);
+  const list = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    if (!focus || handledFocus.current === focus.seq || rows.length === 0) return;
+    const row = rows.find((r) => r.kind === "user" && r.active && r.at === focus.at) ?? rows.find((r) => r.kind === "user" && r.at === focus.at);
+    if (!row) return;
+    handledFocus.current = focus.seq;
+    setQuery("");
+    setSelected(row.id);
+    requestAnimationFrame(() => list.current?.querySelector(".tree-row.selected")?.scrollIntoView({ block: "center" }));
+  }, [focus, rows]);
 
   const items: TreeItem[] = useMemo(() => groupRows(filterRows(rows, { view, query, currentOnly })), [rows, view, query, currentOnly]);
   const questions = useMemo(() => rows.filter((r) => r.kind === "user").length, [rows]);
@@ -209,6 +226,17 @@ export function TreePanel({ hostId, session, disabled, onFork, onNavigate, versi
         <p className="tree-summary">
           질문 {questions}개 · {lines > 1 ? `대화 줄기 ${lines}개 (갈라진 곳은 ↳)` : "갈라진 곳 없음"}
           {filtered && ` · ${items.length}줄 보임`}
+          {lines > 1 && (
+            <button
+              type="button"
+              className="link"
+              disabled={disabled}
+              onClick={() => onPrune({ kind: "others" })}
+              title="지금 이어지는 대화만 남기고 다른 분기를 모두 지워 한 줄 대화로 만듭니다"
+            >
+              다른 분기 모두 지우기
+            </button>
+          )}
         </p>
       </div>
       {help && (
@@ -225,6 +253,10 @@ export function TreePanel({ hostId, session, disabled, onFork, onNavigate, versi
             <li>
               <b>새 세션으로 갈라내기</b>: 이 세션은 그대로 두고, 고른 질문 직전까지를 담은 새 세션을 만듭니다.
             </li>
+            <li>
+              <b>지우기</b>: 질문을 고르면 그 질문과 답만, 또는 그 뒤까지 지울 수 있습니다. 갈라진 곳이 있으면 위의 “다른 분기 모두 지우기”로 한 줄
+              대화로 정리합니다. 지우기 전 대화는 휴지통에 남습니다.
+            </li>
             <li>진하게 보이는 줄이 지금 이어지는 대화, “지금 여기”가 다음 메시지가 붙을 곳입니다.</li>
           </ul>
           <button type="button" className="link" onClick={closeHelp}>
@@ -234,7 +266,7 @@ export function TreePanel({ hostId, session, disabled, onFork, onNavigate, versi
       )}
       {error && <p className="sidebar-error">{error}</p>}
       {!error && items.length === 0 && <p className="tree-empty">{filtered ? "맞는 줄이 없습니다." : "아직 대화가 없습니다."}</p>}
-      <ol className="tree">
+      <ol className="tree" ref={list}>
         {items.flatMap((item) => {
           if (!isGroup(item)) return [renderRow(item)];
           const expanded = open.has(item.id);
@@ -266,7 +298,7 @@ export function TreePanel({ hostId, session, disabled, onFork, onNavigate, versi
         })}
       </ol>
       {picked ? (
-        <TreeActions row={picked} disabled={disabled} onNavigate={onNavigate} onFork={onFork} onClose={() => setSelected(undefined)} />
+        <TreeActions row={picked} disabled={disabled} onNavigate={onNavigate} onFork={onFork} onPrune={onPrune} onClose={() => setSelected(undefined)} />
       ) : (
         rows.length > 0 && <p className="tree-pick-hint">줄을 누르면 그 위치로 할 수 있는 일이 여기에 나옵니다.</p>
       )}
@@ -280,14 +312,30 @@ function TreeActions({
   disabled,
   onNavigate,
   onFork,
+  onPrune,
   onClose,
 }: {
   row: TreeRow;
   disabled: boolean;
-  onNavigate: (entryId: string, text: string) => void;
+  onNavigate: (row: TreeRow) => void;
   onFork: (entryId: string) => void;
+  onPrune: (remove: SessionPruneRemove, row?: TreeRow) => void;
   onClose: () => void;
 }) {
+  const removal = row.kind === "user" && (
+    <>
+      <button type="button" className="danger" disabled={disabled} onClick={() => onPrune({ kind: "turn", entryId: row.id }, row)}>
+        이 질문과 답만 지우기
+      </button>
+      <p className="tree-picked-note">이 질문과 그 답만 빼고, 뒤의 대화는 그대로 이어 붙입니다.</p>
+      <button type="button" className="danger" disabled={disabled} onClick={() => onPrune({ kind: "from", entryId: row.id }, row)}>
+        {row.active ? "이 질문부터 뒤를 모두 지우기" : "이 분기를 이 질문부터 지우기"}
+      </button>
+      <p className="tree-picked-note">
+        {row.active ? "분기를 남기지 않고 이 질문 직전으로 돌아갑니다. 질문은 입력창에 채워져 고쳐 물을 수 있습니다." : "지금 이어지는 대화는 그대로입니다."}
+      </p>
+    </>
+  );
   return (
     <div className="tree-picked" role="region" aria-label="고른 줄">
       <div className="tree-picked-head">
@@ -300,10 +348,13 @@ function TreeActions({
         </button>
       </div>
       {row.isLeaf ? (
-        <p className="tree-picked-note">지금 여기입니다. 새 메시지는 이 줄 뒤에 이어집니다.</p>
+        <>
+          <p className="tree-picked-note">지금 여기입니다. 새 메시지는 이 줄 뒤에 이어집니다.</p>
+          {removal}
+        </>
       ) : row.kind === "user" ? (
         <>
-          <button type="button" className="primary" disabled={disabled} onClick={() => onNavigate(row.id, row.text)}>
+          <button type="button" className="primary" disabled={disabled} onClick={() => onNavigate(row)}>
             이 질문으로 되돌아가 다시 묻기
           </button>
           <p className="tree-picked-note">
@@ -313,18 +364,19 @@ function TreeActions({
             이 질문 직전에서 새 세션으로 갈라내기
           </button>
           <p className="tree-picked-note">이 세션은 그대로 두고, 이 질문 직전까지의 대화를 담은 새 세션을 엽니다.</p>
+          {removal}
         </>
       ) : row.kind === "assistant" ? (
         <>
-          <button type="button" className="primary" disabled={disabled} onClick={() => onNavigate(row.id, row.text)}>
+          <button type="button" className="primary" disabled={disabled} onClick={() => onNavigate(row)}>
             이 답 뒤로 되돌아가 이어 쓰기
           </button>
-          <p className="tree-picked-note">이 답까지만 이어진 상태로 돌아가 다음 질문을 씁니다. 그 뒤의 대화는 다른 분기로 남습니다.</p>
+          <p className="tree-picked-note">이 답까지만 이어진 상태로 돌아가 다음 질문을 씁니다. 그 뒤의 대화는 다른 분기로 남습니다. 지우려면 이 답의 질문을 고르세요.</p>
         </>
       ) : (
         <p className="tree-picked-note">툴 호출·설정 줄로는 되돌아갈 수 없습니다. 위나 아래의 질문·답을 고르세요.</p>
       )}
-      {disabled && !row.isLeaf && <p className="tree-picked-note">Pi가 일하는 중이거나 연결이 끊겨 지금은 옮길 수 없습니다.</p>}
+      {disabled && <p className="tree-picked-note">Pi가 일하는 중이거나 연결이 끊겨 지금은 옮기거나 지울 수 없습니다.</p>}
     </div>
   );
 }

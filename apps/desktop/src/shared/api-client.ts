@@ -57,6 +57,7 @@ export function createPiDesktopApi(t: ApiTransport, shell: PiDesktopApi["shell"]
     attachSession: (hostId, sessionId, lastSeq) =>
       t.invoke(IpcChannels.attachSession, hostId, sessionId, lastSeq),
     closeSession: (hostId, sessionId) => t.invoke(IpcChannels.closeSession, hostId, sessionId),
+    pruneSession: (hostId, sessionId, remove) => t.invoke(IpcChannels.pruneSession, hostId, sessionId, remove),
     clearExternalWrite: (hostId, sessionId) => t.invoke(IpcChannels.clearExternalWrite, hostId, sessionId),
     claimWriter: (hostId, sessionId) => t.invoke(IpcChannels.claimWriter, hostId, sessionId),
     sendCommand: (hostId, sessionId, command) =>

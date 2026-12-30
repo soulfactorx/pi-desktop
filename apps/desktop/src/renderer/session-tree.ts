@@ -31,6 +31,8 @@ export interface TreeRow {
   /** 형제가 있는 분기의 시작 */
   branchStart: boolean;
   canFork: boolean;
+  /** 메시지의 시각 (ms). 대화 화면의 질문과 짝지을 때 쓴다 */
+  at?: number;
 }
 
 
@@ -65,6 +67,8 @@ export function layoutTree(tree: TreeNode[], leafId: string | null | undefined):
         canFork: shown.kind === "user",
       };
       if (node.label) row.label = node.label;
+      const at = (node.entry.message as { timestamp?: unknown } | undefined)?.timestamp;
+      if (typeof at === "number") row.at = at;
       rows.push(row);
     }
     const branching = node.children.length > 1;

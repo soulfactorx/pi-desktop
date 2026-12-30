@@ -47,6 +47,8 @@ import {
   type SessionEventNotification,
   type SessionOpenParams,
   type SessionOpenResult,
+  type SessionPruneRemove,
+  type SessionPruneResult,
   type SessionSummary,
   type StoredDeleteResult,
   type SessionExportOptions,
@@ -317,6 +319,9 @@ export function registerHandlers(router: Router, deps: HandlerDeps): void {
   handle(IpcChannels.claimWriter, async (_event, hostId: string, sessionId: string) => {
     await conn(hostId).request(Methods.sessionClaimWriter, { sessionId });
   });
+  handle(IpcChannels.pruneSession, (_event, hostId: string, sessionId: string, remove: SessionPruneRemove) =>
+    conn(hostId).request<SessionPruneResult>(Methods.sessionPrune, { sessionId, remove }, 2 * 60_000),
+  );
   handle(IpcChannels.clearExternalWrite, async (_event, hostId: string, sessionId: string) => {
     await conn(hostId).request(Methods.sessionClearExternalWrite, { sessionId });
   });

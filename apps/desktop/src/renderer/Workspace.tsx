@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ResizeHandle } from "./ResizeHandle";
-import type { ConfiguredPackageInfo, StoredSession } from "@pi-desktop/host-protocol/messages";
+import type { ConfiguredPackageInfo, SessionPruneRemove, StoredSession } from "@pi-desktop/host-protocol/messages";
 import type { ChatItem, PendingQueue } from "./chat-state";
 import type { ReportPiContext } from "../shared/report";
 import { REPORT_CONTEXT_EVENT, type ReportContextRequest } from "./report-bridge";
@@ -45,6 +45,7 @@ import { restoreQueueToDraft } from "./run-status";
 import { QueuePanel, RetryBanner } from "./RunStatus";
 import { SessionBar } from "./SessionBar";
 import { Sidebar } from "./Sidebar";
+import type { TreeRow } from "./session-tree";
 import { TreePanel } from "./TreePanel";
 import { SessionEnvPanel } from "./SessionEnvPanel";
 import { useSessionInfo } from "./use-session-info";
@@ -115,6 +116,7 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
     openStored,
     branchSession,
     navigateTree,
+    pruneConversation,
     follow,
     pendingOpen,
     cancelPendingOpen,
@@ -173,7 +175,10 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
   const [historyRefresh, setHistoryRefresh] = useState(0);
   const [treeOpen, setTreeOpen] = useState(false);
   /** 트리에서 옮길 위치를 고르고 요약 방법을 묻는 중 (custom: 요약 지시를 쓰는 중) */
-  const [treeMove, setTreeMove] = useState<{ target: string; text: string; custom?: boolean; instructions?: string }>();
+  const [treeMove, setTreeMove] = useState<{ target: string; text: string; cuttable?: boolean; custom?: boolean; instructions?: string }>();
+  // 대화에서 지울 부분 (확인 창)
+  const [pruneAsk, setPruneAsk] = useState<{ remove: SessionPruneRemove; row?: TreeRow }>();
+  const [treeFocus, setTreeFocus] = useState<{ at: number; seq: number }>();
   /** 트리 패널을 다시 읽게 하는 값 (옮긴 뒤) */
   const [treeVersion, setTreeVersion] = useState(0);
   const [piManagerOpen, setPiManagerOpen] = useState(false);
@@ -352,15 +357,12 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
   const draftKey = session ? `pi-desktop.draft.${hostId}.${session.sessionFile ?? session.sessionId}` : undefined;
   const draftKeyRef = useRef(draftKey);
   draftKeyRef.current = draftKey;
-  /** 세션을 바꾸면서 넣을 글 (분기 직후 원래 질문). 새 세션의 저장된 초안보다 우선한다 */
-  const pendingDraft = useRef<string | undefined>(undefined);
   const setDraft = useCallback((text: string) => {
     setDraftState(text);
     saveDraft(draftKeyRef.current, text);
   }, []);
   useEffect(() => {
-    const text = pendingDraft.current ?? loadDraft(draftKey);
-    pendingDraft.current = undefined;
+    const text = loadDraft(draftKey);
     setDraftState(text);
     saveDraft(draftKey, text);
   }, [draftKey]);
@@ -510,10 +512,8 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
   function forkAt(entryId: string) {
     void guard(async () => {
       const data = await branchSession({ type: "fork", entryId });
-      if (typeof data?.text === "string") {
-        pendingDraft.current = data.text;
-        setDraft(data.text);
-      }
+      // 여기 왔을 때는 새 파일의 초안을 이미 읽은 뒤다. 따로 적어 두면 다음에 여는 세션의 입력창에 끼어든다
+      if (typeof data?.text === "string") setDraft(data.text);
     });
   }
 
@@ -527,6 +527,28 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
       } finally {
         setInfo(undefined);
         setTreeVersion((v) => v + 1);
+      }
+    });
+  }
+
+  /** 대화의 일부를 지운다. 지금 이어지는 질문부터 지우면 그 질문을 입력창에 채워 고쳐 물을 수 있게 한다 */
+  function prune(remove: SessionPruneRemove, refill = false) {
+    setPruneAsk(undefined);
+    setTreeMove(undefined);
+    void guard(async () => {
+      setInfo("대화를 정리하는 중...");
+      const typed = draft;
+      let done: string | undefined;
+      try {
+        const result = await pruneConversation(remove);
+        if (!result) return;
+        // 초안은 세션 파일별로 저장되는데 파일이 바뀌었다. 쓰던 글을 새 파일로 옮긴다
+        setDraft((refill && result.text) || typed);
+        done = `질문 ${result.questions}개와 답을 지웠습니다. ${result.trashId ? "지우기 전 대화는 기록 아래 휴지통에서 되살릴 수 있습니다." : "지우기 전 대화는 기록에 남아 있습니다."}`;
+      } finally {
+        setInfo(done);
+        setTreeVersion((v) => v + 1);
+        setHistoryRefresh((n) => n + 1);
       }
     });
   }
@@ -1494,6 +1516,14 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
         running={chat.running}
         onResend={(text) => setDraft(text)}
         onQuote={(text) => setDraft(withQuote(draft, text))}
+        onManage={
+          session && !lost
+            ? (at) => {
+                setTreeOpen(true);
+                setTreeFocus((prev) => ({ at, seq: (prev?.seq ?? 0) + 1 }));
+              }
+            : undefined
+        }
         actions={{
           onAbortBash: () => void guardQuiet(() => send({ type: "abort_bash" })),
           // 탐색기에서 볼 수 있는 호스트(로컬, WSL)만
@@ -1551,7 +1581,9 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
             session={session}
             disabled={!connected || Boolean(lost) || busy || chat.running}
             onFork={forkAt}
-            onNavigate={(target, text) => setTreeMove({ target, text })}
+            onNavigate={(row) => setTreeMove({ target: row.id, text: row.text, cuttable: row.kind === "user" && row.active })}
+            onPrune={(remove, row) => setPruneAsk({ remove, ...(row ? { row } : {}) })}
+            focus={treeFocus}
             version={treeVersion}
             onClone={() => void guard(async () => void (await branchSession({ type: "clone" })))}
             onClose={() => setTreeOpen(false)}
@@ -1573,11 +1605,31 @@ export function Workspace({ tabId, active, onStatus, appCommands }: WorkspacePro
             { label: "요약 없이 옮기기", kind: "primary", onSelect: () => moveInTree({ target: treeMove.target }) },
             { label: "요약하고 옮기기", onSelect: () => moveInTree({ target: treeMove.target, summarize: true }) },
             { label: "지시해서 요약하고 옮기기", onSelect: () => setTreeMove({ ...treeMove, custom: true }) },
+            ...(treeMove.cuttable
+              ? [{ label: "분기를 남기지 않고 되돌아가기 (이 질문부터 지움)", kind: "danger" as const, onSelect: () => prune({ kind: "from", entryId: treeMove.target }, true) }]
+              : []),
           ]}
         >
           <p className="tree-move-target">“{treeMove.text}”</p>
           지금 분기를 떠나 이 위치에서 이어 씁니다. 떠나는 분기는 트리에 남아 언제든 돌아올 수 있습니다. 요약하면 떠나는 분기의 내용을
           LLM이 요약해 옮긴 위치에 남겨, 이어지는 대화가 그 내용을 알 수 있습니다. 질문으로 옮기면 그 질문은 입력창에 채워집니다.
+          {treeMove.cuttable && " 하나의 대화로 이어 가려면 분기를 남기지 않고 되돌아가세요. 지우기 전 대화는 휴지통에 남습니다."}
+        </ChoiceDialog>
+      )}
+      {pruneAsk && (
+        <ChoiceDialog
+          title={pruneAsk.remove.kind === "others" ? "다른 분기를 모두 지울까요?" : pruneAsk.remove.kind === "turn" ? "이 질문과 답을 지울까요?" : "이 질문부터 뒤를 모두 지울까요?"}
+          onCancel={() => setPruneAsk(undefined)}
+          choices={[{ label: "지우기", kind: "danger", onSelect: () => prune(pruneAsk.remove, pruneAsk.remove.kind === "from" && pruneAsk.row?.active === true) }]}
+        >
+          {pruneAsk.row && <p className="tree-move-target">“{pruneAsk.row.text}”</p>}
+          {pruneAsk.remove.kind === "others"
+            ? "지금 이어지는 대화(진하게 보이는 줄)만 남아 한 줄 대화가 됩니다."
+            : pruneAsk.remove.kind === "turn"
+              ? "Pi도 이 질문과 답을 더는 보지 않습니다. 뒤의 대화는 그대로 이어집니다."
+              : "이 질문과 그 뒤에 이어진 대화를 지웁니다."}{" "}
+          Pi가 이미 고친 파일은 되돌리지 않고, 컨텍스트 요약(컴팩션)에 담긴 내용은 요약에 남습니다.
+          {"\n"}지우기 전 대화는 통째로 휴지통에 남아, 기록 아래 “휴지통”에서 되살릴 수 있습니다.
         </ChoiceDialog>
       )}
       {treeMove?.custom && (

@@ -63,6 +63,8 @@ import type {
   PlaygroundOutputNotification,
   PlaygroundRunParams,
   PlaygroundRunResult,
+  SessionPruneRemove,
+  SessionPruneResult,
   SessionSummary,
   SessionUiResolvedNotification,
   StoredChangedNotification,
@@ -419,6 +421,8 @@ export interface PiDesktopApi {
    */
   attachSession(hostId: string, sessionId: string, lastSeq: number): Promise<AttachResult>;
   closeSession(hostId: string, sessionId: string): Promise<void>;
+  /** 대화의 일부(질문과 답, 분기)를 지운다. 지우기 전 파일은 휴지통으로 간다 (이슈 #278, #279) */
+  pruneSession(hostId: string, sessionId: string, remove: SessionPruneRemove): Promise<SessionPruneResult>;
   /** 다른 프로그램의 끼어들기 표시를 지운다 ("무시하고 계속") */
   clearExternalWrite(hostId: string, sessionId: string): Promise<void>;
   /** 이 세션의 입력 권한을 가져온다. 가지고 있던 다른 앱은 읽기 전용이 된다 */
@@ -682,6 +686,7 @@ export const IpcChannels = {
   usageSummary: "pi:usage-summary",
   attachSession: "pi:attach-session",
   closeSession: "pi:close-session",
+  pruneSession: "pi:prune-session",
   clearExternalWrite: "pi:clear-external-write",
   claimWriter: "pi:claim-writer",
   sendCommand: "pi:send-command",
