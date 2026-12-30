@@ -3,6 +3,8 @@ import type {
   ProjectTrustInfo,
   SessionEventNotification,
   SessionSummary,
+  SessionPruneRemove,
+  SessionPruneResult,
   StoredDeleteResult,
   StoredSession,
   WriterState,
@@ -640,6 +642,34 @@ export function useSession(tabId: string = MAIN_TAB) {
     return results.filter((r) => r.status === "fulfilled").length;
   }, [refreshSessions]);
 
+  /** Pi가 같은 프로세스에서 다른 세션 파일로 옮긴 뒤: 세션 요약(파일 경로)을 다시 읽고 화면을 다시 그린다 */
+  const followSwitched = useCallback(
+    async (current: SessionSummary) => {
+      const updated = (await refreshSessions()).find((s) => s.sessionId === current.sessionId);
+      // 기다리는 사이 다른 세션으로 옮겼으면 그 화면을 건드리지 않는다
+      if (sessionRef.current?.sessionId !== current.sessionId) return;
+      if (updated) {
+        sessionRef.current = updated;
+        setSession(updated);
+        writeStorage(lastSessionKey(hostRef.current), remember(updated));
+      }
+      await restoreSnapshot(updated ?? current);
+    },
+    [refreshSessions, restoreSnapshot],
+  );
+
+  /** 대화의 일부(질문과 답, 분기)를 지운다. 데몬이 남길 것만 담은 새 세션 파일로 옮긴다 (이슈 #278, #279) */
+  const pruneConversation = useCallback(
+    async (remove: SessionPruneRemove): Promise<SessionPruneResult | undefined> => {
+      const current = sessionRef.current;
+      if (!current) return undefined;
+      const result = await api().pruneSession(hostRef.current, current.sessionId, remove);
+      await followSwitched(current);
+      return result;
+    },
+    [followSwitched],
+  );
+
   /**
    * fork·clone처럼 같은 Pi 프로세스가 새 세션 파일로 옮겨 가는 명령을 보낸다.
    * 성공하면 세션 요약(파일 경로)을 다시 읽고 대화 화면을 스냅샷으로 다시 그린다.
@@ -656,16 +686,10 @@ export function useSession(tabId: string = MAIN_TAB) {
         dispatch({ type: "notice", level: "info", text: "확장이 분기를 취소했습니다." });
         return undefined;
       }
-      const updated = (await refreshSessions()).find((s) => s.sessionId === current.sessionId);
-      if (updated) {
-        sessionRef.current = updated;
-        setSession(updated);
-        writeStorage(lastSessionKey(hostRef.current), remember(updated));
-      }
-      await restoreSnapshot(updated ?? current);
+      await followSwitched(current);
       return data;
     },
-    [refreshSessions, restoreSnapshot],
+    [followSwitched],
   );
 
   /**
@@ -846,6 +870,7 @@ export function useSession(tabId: string = MAIN_TAB) {
     openStored,
     branchSession,
     navigateTree,
+    pruneConversation,
     follow,
     pendingOpen,
     cancelPendingOpen: () => setPendingOpen(undefined),

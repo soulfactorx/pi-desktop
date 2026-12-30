@@ -37,6 +37,11 @@ suite("layoutTree", () => {
     expect(rows.filter((r) => r.canFork).map((r) => r.id)).toEqual(["u1", "u2", "u3"]);
   });
 
+  it("질문 줄에 보낸 시각을 적어 대화 화면의 질문과 짝지을 수 있게 한다", () => {
+    const u1 = node("u1", null, { type: "message", message: { role: "user", content: "질문", timestamp: 1234 } });
+    expect(layoutTree([u1], "u1")[0]).toMatchObject({ id: "u1", at: 1234 });
+  });
+
   it("시스템 메시지·툴 결과·사용량 같은 항목은 숨기고 자식을 잇는다", () => {
     clock = 0;
     const a = node("a", "tr", assistant([{ type: "text", text: "결과를 보니" }]));

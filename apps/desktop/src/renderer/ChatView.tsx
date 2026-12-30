@@ -17,6 +17,7 @@ export function ChatView({
   actions,
   onResend,
   onQuote,
+  onManage,
 }: {
   items: ChatItem[];
   running: boolean;
@@ -25,6 +26,8 @@ export function ChatView({
   onResend?: (text: string) => void;
   /** 대화에서 고른 글을 입력창에 인용으로 넣는다 ("이 부분 묻기") */
   onQuote?: (text: string) => void;
+  /** 질문을 대화 분기 패널에서 고른다 (되돌아가기·지우기). at은 보낸 시각 */
+  onManage?: (at: number) => void;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
@@ -53,6 +56,7 @@ export function ChatView({
           item={item}
           actions={actions}
           onOpenImage={lightbox.open}
+          onManage={onManage}
           onResend={resend && onResend && item.key === resend.anchorKey ? () => onResend(resend.text) : undefined}
         />
       ))}
@@ -104,12 +108,14 @@ function Item({
   actions,
   onResend,
   onOpenImage,
+  onManage,
 }: {
   item: ChatItem;
   actions: ToolCardActions;
   onResend: (() => void) | undefined;
   /** 보낸 이미지를 크게 본다 */
   onOpenImage: (images: LightboxImage[], index: number) => void;
+  onManage: ((at: number) => void) | undefined;
 }) {
   switch (item.kind) {
     case "user":
@@ -130,7 +136,21 @@ function Item({
             </div>
           )}
           <span className="msg-user-text">{item.text}</span>
-          {item.at !== undefined && <div className="msg-meta">{formatMessageTime(item.at)}</div>}
+          {item.at !== undefined && (
+            <div className="msg-meta">
+              {onManage && (
+                <button
+                  type="button"
+                  className="link msg-manage"
+                  onClick={() => onManage(item.at!)}
+                  title="대화 분기에서 이 질문을 엽니다: 이 질문과 답 지우기, 되돌아가 다시 묻기, 새 세션으로 갈라내기"
+                >
+                  지우기·되돌아가기
+                </button>
+              )}
+              {formatMessageTime(item.at)}
+            </div>
+          )}
         </div>
       );
     case "assistant":

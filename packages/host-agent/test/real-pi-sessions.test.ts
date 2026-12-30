@@ -70,6 +70,14 @@ describe("세션 기록과 fork (실제 Pi)", () => {
     expect(typeof tree.data.leafId).toBe("string");
   });
 
+  it("get_entries는 같은 대화를 부모 id가 있는 평평한 목록으로 돌려준다 (긴 대화의 트리는 이것으로 읽는다, 이슈 #280)", async () => {
+    const listed = await send<{ success: boolean; data: { entries: Array<{ id: string; parentId: string | null }>; leafId: string } }>({ type: "get_entries" });
+    expect(listed.success).toBe(true);
+    const ids = new Set(listed.data.entries.map((e) => e.id));
+    expect(ids.has(listed.data.leafId)).toBe(true);
+    expect(listed.data.entries.every((e) => e.parentId === null || ids.has(e.parentId))).toBe(true);
+  });
+
   it("사용자 메시지에서 fork하면 새 세션 파일로 옮겨 가고, 기록에 원본이 부모로 남는다", async () => {
     const original = session.sessionFile;
     const forks = await send<{ data: { messages: Array<{ entryId: string; text: string }> } }>({

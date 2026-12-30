@@ -4702,6 +4702,37 @@ details > summary.settings-section {
 .msg.user .msg-meta {
   text-align: right;
 }
+
+/* 질문에 마우스를 올리거나 초점이 가면 보인다. 휴대폰 웹에는 올릴 마우스가 없어 늘 보인다 */
+.msg-manage,
+.tree-summary .link {
+  border: 0;
+  padding: 0;
+  background: none;
+  font-size: inherit;
+  line-height: inherit;
+  color: inherit;
+  text-decoration: underline;
+}
+
+.msg-manage {
+  margin-right: 8px;
+  opacity: 0;
+}
+
+.msg.user:hover .msg-manage,
+.msg-manage:focus-visible {
+  opacity: 1;
+}
+
+:root[data-client="web"] .msg-manage {
+  opacity: 1;
+}
+
+.tree-summary .link {
+  margin-left: 8px;
+  color: var(--danger, #d33);
+}
 /* 사용량: 기간 버튼, 숫자 칸, 막대 차트(한 계열이라 범례 없음, 표가 같은 내용), 표 */
 .usage-ranges {
   gap: 6px;

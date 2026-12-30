@@ -47,6 +47,8 @@ import {
   type SessionEventNotification,
   type SessionOpenParams,
   type SessionOpenResult,
+  type SessionPruneRemove,
+  type SessionPruneResult,
   type SessionSummary,
   type StoredDeleteResult,
   type SessionExportOptions,
@@ -89,7 +91,7 @@ import { compareLocal, compareUpstream, projectCwdOf } from "./import-status";
 import { hostPathForExplorer } from "./host-path";
 import type { ReplayCollector } from "./replay-collector";
 import { exportToFile, importOpened, inspectBundle, openBundle, type SessionMoveDeps } from "./session-move";
-import { flattenTreeResponse } from "../shared/tree-flat";
+import { readTree } from "../shared/tree-flat";
 
 
 /**
@@ -317,18 +319,23 @@ export function registerHandlers(router: Router, deps: HandlerDeps): void {
   handle(IpcChannels.claimWriter, async (_event, hostId: string, sessionId: string) => {
     await conn(hostId).request(Methods.sessionClaimWriter, { sessionId });
   });
+  handle(IpcChannels.pruneSession, (_event, hostId: string, sessionId: string, remove: SessionPruneRemove) =>
+    conn(hostId).request<SessionPruneResult>(Methods.sessionPrune, { sessionId, remove }, 2 * 60_000),
+  );
   handle(IpcChannels.clearExternalWrite, async (_event, hostId: string, sessionId: string) => {
     await conn(hostId).request(Methods.sessionClearExternalWrite, { sessionId });
   });
   handle(
     IpcChannels.sendCommand,
-    (_event, hostId: string, sessionId: string, command: Record<string, unknown>) =>
+    (_event, hostId: string, sessionId: string, command: Record<string, unknown>) => {
+      const send = (sent: Record<string, unknown>, timeoutMs?: number) =>
+        conn(hostId).request<PiResponse>(Methods.sessionSend, { sessionId, command: sent }, timeoutMs);
+      // 긴 세션의 트리는 수천 단계로 중첩되어 Pi도 화면도 다루지 못하므로 평평한 목록으로 읽는다 (이슈 #262, #280)
+      if (command.type === "get_tree") return readTree((sent) => send(sent));
       // `!` 셸 명령은 끝나야 응답이 오므로 시간 제한을 두지 않는다. 멈추려면 abort_bash를 보낸다.
       // 트리 이동(/desktop:tree)은 요약하면 몇 분 걸릴 수 있다 (데몬이 10분에서 멈춘다).
-      conn(hostId)
-        .request<PiResponse>(Methods.sessionSend, { sessionId, command }, command.type === "bash" ? 0 : isTreePrompt(command) ? 11 * 60_000 : undefined)
-        // 긴 세션의 트리는 1,000단계 넘게 중첩되어 화면으로 넘기지 못하므로 평평하게 편다 (이슈 #262)
-        .then((response) => flattenTreeResponse(command, response)),
+      return send(command, command.type === "bash" ? 0 : isTreePrompt(command) ? 11 * 60_000 : undefined);
+    },
   );
   handle(
     IpcChannels.sendRecord,
