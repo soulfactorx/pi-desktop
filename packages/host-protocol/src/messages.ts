@@ -79,6 +79,8 @@ export const Methods = {
   sessionClearExternalWrite: "session.clearExternalWrite",
   /** 이 세션의 입력 권한(writer)을 가져온다. 가지고 있던 앱은 읽기 전용이 된다 (설계 §3.4) */
   sessionClaimWriter: "session.claimWriter",
+  /** 대화의 일부(질문과 답, 분기)를 지운다. 지우기 전 세션 파일은 휴지통으로 간다 (이슈 #278, #279) */
+  sessionPrune: "session.prune",
   sessionHistory: "session.history",
   storedInspect: "stored.inspect",
   /** 저장된 세션 파일을 지운다. 바로 지우지 않고 데몬 홈의 휴지통(session-trash/)으로 옮긴다 */
@@ -1162,6 +1164,27 @@ export interface SessionImportResult {
   cwd: string;
   /** 사람이 알아야 할 일 (적용 못 한 변경, 담지 않은 파일 등) */
   notes: string[];
+}
+
+/**
+ * 지울 부분. entryId는 질문(사용자 메시지) 항목
+ * - turn: 그 질문과 답만. 뒤의 대화는 남는다
+ * - from: 그 질문부터 뒤를 모두. 지금 위치가 그 안이면 질문 직전으로 돌아간다
+ * - others: 지금 이어지는 대화만 남기고 다른 분기를 모두
+ */
+export type SessionPruneRemove = { kind: "turn" | "from"; entryId: string } | { kind: "others" };
+
+export interface SessionPruneParams extends SessionRef {
+  remove: SessionPruneRemove;
+}
+
+export interface SessionPruneResult {
+  /** 지운 질문 수 */
+  questions: number;
+  /** 고른 질문의 글 (turn·from). 다시 물을 때 입력창에 채운다 */
+  text?: string;
+  /** 지우기 전 세션 파일의 휴지통 항목 id. 옮기지 못했으면 없다 (원래 자리에 남는다) */
+  trashId?: string;
 }
 
 /** 세션 파일을 지운 결과. 파일이 아직 없었으면(첫 메시지 전) backup이 없다 */

@@ -93,6 +93,8 @@ import {
   type SessionSendParams,
   type SessionHistoryParams,
   type SessionSummary,
+  type SessionPruneParams,
+  type SessionPruneResult,
   type StoredDeleteResult,
   type StoredInspectResult,
   type StoredPathParams,
@@ -979,6 +981,32 @@ export class AgentDaemon {
       const session = this.requireSession((params as SessionRef)?.sessionId);
       this.setWriter(session.id, client.id);
       return { writer: "you" satisfies WriterState };
+    });
+
+    peer.handle(Methods.sessionPrune, async (params): Promise<SessionPruneResult> => {
+      const p = params as SessionPruneParams | undefined;
+      const session = this.requireSession(p?.sessionId);
+      const remove = p?.remove;
+      if (remove?.kind !== "others" && !((remove?.kind === "turn" || remove?.kind === "from") && typeof remove.entryId === "string")) {
+        throw new JsonRpcError(ErrorCodes.InvalidParams, "remove가 필요합니다");
+      }
+      this.requireWriter(client, session.id);
+      const file = session.summary().sessionFile;
+      if ([...this.sessions.values()].some((s) => s !== session && s.isRunning && s.summary().sessionFile === file)) {
+        throw new JsonRpcError(ErrorCodes.InvalidParams, "같은 대화를 연 세션이 또 있습니다. 하나를 닫은 뒤 지우세요");
+      }
+      const { original, questions, text } = await session.prune(remove).catch(invalidParams);
+      const result: SessionPruneResult = { questions, ...(text ? { text } : {}) };
+      try {
+        const trashed = await moveToTrash(original, agentHome(this.env));
+        if (trashed.trashId) result.trashId = trashed.trashId;
+        await setArchived(agentHome(this.env), original, false);
+      } catch (error) {
+        // 지우기는 끝났다. 원래 파일은 기록에 그대로 남는다
+        this.log(`지우기 전 세션 파일을 휴지통으로 옮기지 못함 ${original}: ${String(error)}`);
+      }
+      this.log(`대화 일부 지움 ${session.id} (${remove.kind}, 질문 ${questions}개)`);
+      return result;
     });
 
     peer.handle(Methods.sessionClearExternalWrite, (params) => {

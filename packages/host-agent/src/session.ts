@@ -1,12 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { stat } from "node:fs/promises";
-import { DaemonEvents, type PiLocation, type PiResponse, type SessionSummary } from "@pi-desktop/host-protocol";
+import { rm, stat } from "node:fs/promises";
+import { basename } from "node:path";
+import { DaemonEvents, type PiLocation, type PiResponse, type SessionPruneRemove, type SessionSummary } from "@pi-desktop/host-protocol";
 import { ExternalWriteDetector, type WatchFn } from "./external-write";
 import { ActivityTracker } from "./activity";
 import { EventJournal, type JournalEntry } from "./journal";
 import { PendingDialogs } from "./pending-dialogs";
 import { PiProcess, type PiExit } from "./pi-process";
 import { TREE_COMMAND } from "./bridge";
+import { pruneEntries, questionText, writePruned, type SessionEntry } from "./session-prune";
 import { daemonTunables } from "./tunables";
 
 /** 같은 Pi 프로세스 안에서 다른 세션 파일로 옮겨 가는 명령 */
@@ -40,6 +42,7 @@ export class AgentSession {
   private readonly process: PiProcess;
   private sessionFile: string | undefined;
   private exitInfo: PiExit | undefined;
+  private pruning = false;
   private readonly entryListeners = new Set<(entry: JournalEntry) => void>();
   private readonly exitListeners = new Set<(exit: PiExit) => void>();
   private readonly dialogListeners = new Set<(id: string) => void>();
@@ -121,6 +124,8 @@ export class AgentSession {
    * 그래야 나중에 Pi가 종료되었을 때 "다시 열기"가 지금 보던 파일로 열린다.
    */
   async send(command: Record<string, unknown>): Promise<PiResponse> {
+    // 지우는 동안 보낸 질문은 원래 파일에 적혀 함께 사라질 수 있다
+    if (this.pruning && !String(command.type).startsWith("get_")) throw new Error("대화를 지우는 중입니다. 잠시 뒤 다시 해 보세요");
     // 명령 처리(모델 변경 등)로 Pi가 파일에 쓸 수 있으므로 보내기 전후를 활동으로 친다.
     this.externalWrite.activity();
     const response =
@@ -229,6 +234,80 @@ export class AgentSession {
     } catch {
       // 다음 기회에 다시 읽는다. 명령 자체의 응답은 그대로 돌려준다.
     }
+  }
+
+  /**
+   * 대화의 일부를 지운다 (session-prune.ts). 남길 것만 담은 새 세션 파일로 Pi를 옮긴다.
+   * 원래 파일은 고치지 않고 그대로 두므로, 부른 쪽이 휴지통으로 옮긴다 (original).
+   */
+  async prune(remove: SessionPruneRemove): Promise<{ original: string; questions: number; text?: string }> {
+    if (this.pruning) throw new Error("앞의 지우기가 아직 끝나지 않았습니다");
+    this.pruning = true;
+    try {
+      return await this.pruneNow(remove);
+    } finally {
+      this.pruning = false;
+    }
+  }
+
+  private async pruneNow(remove: SessionPruneRemove): Promise<{ original: string; questions: number; text?: string }> {
+    const original = this.sessionFile;
+    if (!original || !(await stat(original).catch(() => undefined))) throw new Error("아직 저장된 대화가 없습니다");
+    if (this.externalWrite.detectedAt !== undefined) throw new Error("다른 프로그램이 이 세션에 쓰고 있어 지우지 않았습니다. 세션을 다시 연 뒤 해 보세요");
+    const before = await this.data({ type: "get_state" });
+    if (this.activity.busy || before.isStreaming === true || before.isCompacting === true) {
+      throw new Error("Pi가 일하는 중에는 지울 수 없습니다. 끝난 뒤 다시 해 보세요");
+    }
+    const listed = (await this.data({ type: "get_entries" })) as { entries?: SessionEntry[]; leafId?: string | null };
+    const all = listed.entries ?? [];
+    const { entries, questions } = pruneEntries(all, listed.leafId ?? null, remove);
+    if (entries.length === all.length) throw new Error("지울 것이 없습니다");
+    if (remove.kind === "others" && !entries.some((e) => e.type === "message")) {
+      throw new Error("지금 위치에 남길 대화가 없습니다. 남길 분기의 답으로 먼저 되돌아가세요");
+    }
+    const text = remove.kind === "others" ? undefined : questionText(all.find((e) => e.id === remove.entryId));
+
+    const next = await writePruned(original, entries);
+    let failure = "확장이 세션을 옮기지 못하게 했습니다";
+    try {
+      const response = await this.process.send({ type: "switch_session", sessionPath: next });
+      if (response.success !== true) failure = String(response.error ?? "세션을 옮기지 못했습니다");
+    } catch (error) {
+      failure = error instanceof Error ? error.message : String(error);
+    }
+    await this.refreshSessionFile();
+    this.externalWrite.activity();
+    // 응답이 어떻든 Pi가 실제로 어느 파일을 쓰는지로 판단한다
+    if (!this.sessionFile || basename(this.sessionFile) !== basename(next)) {
+      await rm(next, { force: true });
+      throw new Error(`지우지 못했습니다. 대화는 그대로입니다: ${failure}`);
+    }
+    await this.restoreModel(before);
+    return { original, questions, ...(text ? { text } : {}) };
+  }
+
+  /** 세션을 옮기면 Pi가 그 대화에 적힌 모델로 돌아간다. 옮기기 전에 쓰던 모델·thinking으로 되돌린다 */
+  private async restoreModel(before: Record<string, unknown>): Promise<void> {
+    try {
+      const model = before.model as { provider?: unknown; id?: unknown } | undefined;
+      const after = await this.data({ type: "get_state" });
+      const now = after.model as typeof model;
+      if (model?.id && (model.id !== now?.id || model.provider !== now?.provider)) {
+        await this.process.send({ type: "set_model", provider: model.provider, modelId: model.id });
+      }
+      const level = (await this.data({ type: "get_state" })).thinkingLevel;
+      if (before.thinkingLevel && before.thinkingLevel !== level) {
+        await this.process.send({ type: "set_thinking_level", level: before.thinkingLevel });
+      }
+    } catch {
+      // 모델은 세션 바에서 다시 고를 수 있다. 지우기는 끝났으므로 실패로 치지 않는다
+    }
+  }
+
+  private async data(command: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const response = await this.process.send(command);
+    if (response.success !== true) throw new Error(String(response.error ?? `${String(command.type)} 실패`));
+    return (response.data ?? {}) as Record<string, unknown>;
   }
 
   /** 다른 프로그램의 끼어들기 감시 대상을 이 파일로 옮긴다. 지금 크기 뒤로 덧붙는 부분만 본다. */
